@@ -1,0 +1,243 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --paper: #fcf8ee;
+    --paper-alt: #f4ecda;
+    --ink: #2c2015;
+    --mut: #6b5641;
+    --line: #e0cfa9;
+    --wood: #965b33;
+    --wood-dark: #5e361c;
+    --green: #3f7d2e;
+    --green-dark: #28561d;
+    --canvas: #dfe9d2;
+    --canvas-dot: #c3d5ae;
+    color-scheme: light;
+  }
+
+  .dark {
+    --paper: #1e261f;
+    --paper-alt: #273129;
+    --ink: #f0ebe0;
+    --mut: #b0bba9;
+    --line: #3a4a3c;
+    --wood: #804d2c;
+    --wood-dark: #4b2b16;
+    --green: #4e943a;
+    --green-dark: #2c5f1f;
+    --canvas: #131a14;
+    --canvas-dot: #1f2b21;
+    color-scheme: dark;
+  }
+
+  html {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--canvas);
+    background-image: radial-gradient(var(--canvas-dot) 1.5px, transparent 1.5px);
+    background-size: 24px 24px;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Baloo 2', system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #eab308;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile wooden game button feel */
+.btn-tactile {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease, filter 140ms ease;
+}
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* Sky scenes for plants */
+.scene-nang {
+  background: linear-gradient(180deg, #6ec0ee 0%, #c8ecff 68%, #e4f5da 100%);
+}
+.scene-may {
+  background: linear-gradient(180deg, #91b2c7 0%, #d4e3ec 70%, #dce7dc 100%);
+}
+.scene-mua {
+  background: linear-gradient(180deg, #5c7387 0%, #9eb3c2 72%, #b6c4c2 100%);
+}
+.scene-gat {
+  background: linear-gradient(180deg, #f5a64d 0%, #ffe0a3 72%, #f4ecd0 100%);
+}
+.scene-night {
+  background: linear-gradient(180deg, #131b42 0%, #314473 68%, #475b78 100%);
+}
+
+/* Weather animations */
+@keyframes rain-fall {
+  from {
+    transform: translateY(-28px);
+  }
+  to {
+    transform: translateY(0px);
+  }
+}
+
+.rain-layer {
+  background-image: repeating-linear-gradient(
+    105deg,
+    transparent 0px,
+    transparent 20px,
+    rgba(255, 255, 255, 0.55) 21px,
+    rgba(255, 255, 255, 0.55) 22.5px
+  );
+  background-size: 32px 32px;
+  animation: rain-fall 0.45s linear infinite;
+}
+
+@keyframes cloud-drift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+.cloud-anim {
+  animation: cloud-drift 10s ease-in-out infinite;
+}
+
+@keyframes plant-sway {
+  0%, 100% {
+    transform: rotate(-0.6deg);
+  }
+  50% {
+    transform: rotate(0.6deg);
+  }
+}
+
+.plant-sway {
+  transform-origin: 50% 92%;
+  animation: plant-sway 5s ease-in-out infinite;
+}
+
+@keyframes card-reveal {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateY(85deg) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(-8deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+}
+
+.card-reveal {
+  animation: card-reveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-in {
+  animation: toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pop-bounce {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.pop-bounce {
+  animation: pop-bounce 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.mythic-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: shimmer-sweep 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Rarity glows on SVG art */
+.tier-glow-4 {
+  filter: drop-shadow(0 0 8px rgba(245, 166, 16, 0.55));
+}
+.tier-glow-5 {
+  filter: drop-shadow(0 0 10px rgba(224, 48, 79, 0.65)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.7));
+}
+
+.plant-locked {
+  filter: grayscale(1) brightness(0.32);
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rain-layer,
+  .cloud-anim,
+  .plant-sway,
+  .card-reveal,
+  .toast-in,
+  .pop-bounce,
+  .mythic-shine::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

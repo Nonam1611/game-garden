@@ -1,0 +1,599 @@
+import React, { useState } from 'react';
+import { ArrowLeft, Droplets, Heart, Plus, Scissors, Sprout, Trash2 } from 'lucide-react';
+import {
+  MATERIALS,
+  MATERIAL_KEYS,
+  MAX_PLOTS,
+  PLANTS,
+  PLOT_UNLOCK_COSTS,
+  TIERS,
+  TRAITS,
+} from '../game/data';
+import {
+  formatRecipe,
+  getGrowthSpeed,
+  getSkyMode,
+  getTraitLevels,
+} from '../game/engine';
+import type { GameState } from '../game/types';
+import { BoostIcon, CoinIcon, DropIcon, UniversalBagIcon } from './Icons';
+import { PlantArt, SceneFrame } from './SceneFrame';
+
+interface GardenViewProps {
+  state: GameState;
+  onSelectPlot: (idx: number) => void;
+  onPickSeed: (idx: number) => void;
+  onWaterAll: () => void;
+  onHarvestAll: () => void;
+  onUnlockPlot: () => void;
+}
+
+export const GardenView: React.FC<GardenViewProps> = ({
+  state,
+  onSelectPlot,
+  onPickSeed,
+  onWaterAll,
+  onHarvestAll,
+  onUnlockPlot,
+}) => {
+  const sky = getSkyMode(state.t);
+  const nextUnlockCost = PLOT_UNLOCK_COSTS[state.plots.length] || 0;
+  const ripeCount = state.plots.filter((p) => p && p.health > 0 && p.growth >= PLANTS[p.id].days).length;
+  const thirstyCount = state.plots.filter(
+    (p) => p && p.health > 0 && p.growth < PLANTS[p.id].days && p.moist < 80
+  ).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-extrabold text-[var(--ink)]">Khu vườn của bạn</h2>
+          <p className="text-sm text-[var(--mut)]">
+            Giữ độ ẩm đất từ 30% đến 90% để cây khỏe mạnh và lớn nhanh tối đa.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {thirstyCount > 0 && (
+            <button
+              onClick={onWaterAll}
+              disabled={state.water <= 0}
+              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold shadow-[0_3px_0_#0369a1] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Droplets className="w-4 h-4" />
+              Tưới tất cả
+            </button>
+          )}
+          {ripeCount > 0 && (
+            <button
+              onClick={onHarvestAll}
+              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer whitespace-nowrap"
+            >
+              <Scissors className="w-4 h-4" />
+              Thu hoạch ({ripeCount})
+            </button>
+          )}
+          {state.plots.length < MAX_PLOTS && (
+            <button
+              onClick={onUnlockPlot}
+              disabled={state.coin < nextUnlockCost}
+              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--paper)] text-[var(--ink)] text-sm font-semibold border border-[var(--line)] shadow-[0_3px_0_var(--line)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Mở ô mới ({nextUnlockCost} xu)
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        {state.plots.map((plot, idx) => {
+          if (!plot) {
+            return (
+              <div
+                key={`empty-${idx}`}
+                className="rounded-2xl border-4 border-[var(--wood)] shadow-[0_5px_0_var(--wood-dark)] bg-[repeating-linear-gradient(180deg,#6e4326_0px,#6e4326_18px,#5d371e_18px,#5d371e_26px)] min-h-[300px] flex flex-col items-center justify-center gap-3 p-5 text-center"
+              >
+                <span className="text-xs font-medium text-amber-100/80">Ô đất trống #{idx + 1}</span>
+                <button
+                  onClick={() => onPickSeed(idx)}
+                  className="btn-tactile inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--paper)] text-[var(--ink)] font-semibold text-sm shadow-[0_4px_0_var(--line)] cursor-pointer"
+                >
+                  <Sprout className="w-4 h-4 text-[var(--green)]" />
+                  Gieo hạt giống
+                </button>
+              </div>
+            );
+          }
+
+          const def = PLANTS[plot.id];
+          const tier = TIERS[def.tier];
+          const pct = Math.min(100, Math.round((plot.growth / def.days) * 100));
+          const ripe = plot.growth >= def.days && plot.health > 0;
+          const dead = plot.health <= 0;
+          const status = dead
+            ? { label: 'Đã héo', cls: 'text-rose-700 dark:text-rose-400' }
+            : ripe
+              ? { label: 'Sẵn sàng thu hoạch', cls: 'text-emerald-700 dark:text-emerald-400 font-semibold' }
+              : plot.moist < 30
+                ? { label: 'Đang khát nước', cls: 'text-amber-700 dark:text-amber-400 font-semibold' }
+                : plot.moist > 90
+                  ? { label: 'Đang úng nước', cls: 'text-sky-700 dark:text-sky-400 font-semibold' }
+                  : { label: 'Đang phát triển', cls: 'text-[var(--mut)]' };
+
+          return (
+            <div
+              key={`plot-${idx}`}
+              className="rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2.5"
+            >
+              <button
+                onClick={() => onSelectPlot(idx)}
+                className="block w-full text-left cursor-pointer group"
+              >
+                <SceneFrame sky={sky} compact className="transition-transform group-hover:scale-[1.01]">
+                  <PlantArt
+                    id={plot.id}
+                    growth={plot.growth}
+                    health={plot.health}
+                    watered={plot.moist >= 30}
+                    sway={!dead}
+                    className="w-full h-[185px]"
+                  />
+                </SceneFrame>
+              </button>
+
+              <div className="px-1.5 space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="font-display font-bold text-lg text-[var(--ink)] truncate">
+                    {def.n}
+                  </h3>
+                  <span className="text-xs font-semibold shrink-0" style={{ color: tier.color }}>
+                    {tier.name}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className={status.cls}>{status.label}</span>
+                  <span className="text-[var(--mut)] tabular-nums">
+                    Lớn {pct}% · Ẩm {Math.round(plot.moist)}%
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="h-2.5 rounded-full bg-[var(--line)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#87cc49] to-[#3f7d2e] transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--line)] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        plot.moist < 30
+                          ? 'bg-amber-500'
+                          : plot.moist > 90
+                            ? 'bg-indigo-500'
+                            : 'bg-sky-500'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, plot.moist))}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => onSelectPlot(idx)}
+                  className={`btn-tactile w-full py-2 rounded-xl text-sm font-semibold cursor-pointer ${
+                    ripe
+                      ? 'bg-amber-500 text-white shadow-[0_3px_0_#b45309]'
+                      : 'bg-[var(--green)] text-white shadow-[0_3px_0_var(--green-dark)]'
+                  }`}
+                >
+                  {ripe ? 'Thu hoạch ngay' : dead ? 'Dọn chậu' : 'Chăm sóc cây'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface SeedPickerViewProps {
+  state: GameState;
+  plotIndex: number;
+  onSow: (plantId: string) => void;
+  onBack: () => void;
+}
+
+export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
+  state,
+  plotIndex,
+  onSow,
+  onBack,
+}) => {
+  const [tierFilter, setTierFilter] = useState<number>(-1);
+  const ownedIds = Object.keys(state.lv)
+    .filter((id) => PLANTS[id] && (tierFilter === -1 || PLANTS[id].tier === tierFilter))
+    .sort((a, b) => PLANTS[b].tier - PLANTS[a].tier || PLANTS[a].days - PLANTS[b].days);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="btn-tactile p-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] shadow-[0_2px_0_var(--line)] cursor-pointer"
+            aria-label="Quay lại vườn"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <h2 className="text-2xl font-extrabold text-[var(--ink)]">
+              Chọn hạt giống — Ô #{plotIndex + 1}
+            </h2>
+            <p className="text-xs text-[var(--mut)]">
+              Các giống bạn đã mở khóa thẻ đều trồng được không giới hạn.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Tier Filter Tabs */}
+      <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl w-fit">
+        <button
+          onClick={() => setTierFilter(-1)}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+            tierFilter === -1
+              ? 'bg-[var(--green)] text-white'
+              : 'text-[var(--mut)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Tất cả ({Object.keys(state.lv).length})
+        </button>
+        {TIERS.map((t) => {
+          const cnt = Object.keys(state.lv).filter((id) => PLANTS[id]?.tier === t.index).length;
+          if (cnt === 0) return null;
+          return (
+            <button
+              key={t.index}
+              onClick={() => setTierFilter(t.index)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                tierFilter === t.index
+                  ? 'text-white'
+                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+              }`}
+              style={tierFilter === t.index ? { backgroundColor: t.color } : undefined}
+            >
+              {t.name} ({cnt})
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        {ownedIds.map((id) => {
+          const def = PLANTS[id];
+          const tier = TIERS[def.tier];
+          const speed = getGrowthSpeed(state, id);
+          const estDays = (def.days / speed).toFixed(1);
+          const sky = getSkyMode(state.t);
+
+          return (
+            <div
+              key={id}
+              className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-2.5 shadow-[0_3px_0_var(--line)] flex flex-col justify-between gap-2"
+            >
+              <div>
+                <SceneFrame sky={sky} compact>
+                  <PlantArt id={id} className="w-full h-[125px]" />
+                </SceneFrame>
+                <div className="px-1 pt-2 space-y-1">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <h3 className="font-display font-bold text-base text-[var(--ink)] truncate">
+                      {def.n}
+                    </h3>
+                    <span className="text-[11px] font-semibold shrink-0" style={{ color: tier.color }}>
+                      {tier.name}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--mut)] tabular-nums">
+                    ~{estDays} ngày · Phân {MATERIAL_KEYS.map((k) => `${MATERIALS[k].short}${def.mix[k]}`).join('-')}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => onSow(id)}
+                className="btn-tactile w-full py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer"
+              >
+                Gieo ngay
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface PlantCareViewProps {
+  state: GameState;
+  plotIndex: number;
+  onBack: () => void;
+  onWater: () => void;
+  onHarvest: () => void;
+  onPull: () => void;
+  onFeedBag: (bagId: string) => void;
+  onFeedUniversal: () => void;
+  onUseBoost: () => void;
+  onGoMix: () => void;
+}
+
+export const PlantCareView: React.FC<PlantCareViewProps> = ({
+  state,
+  plotIndex,
+  onBack,
+  onWater,
+  onHarvest,
+  onPull,
+  onFeedBag,
+  onFeedUniversal,
+  onUseBoost,
+  onGoMix,
+}) => {
+  const [confirmPull, setConfirmPull] = useState(false);
+  const plot = state.plots[plotIndex];
+  if (!plot) {
+    return (
+      <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-8 text-center space-y-3">
+        <p className="text-[var(--mut)]">Ô đất này đang trống.</p>
+        <button
+          onClick={onBack}
+          className="px-4 py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold cursor-pointer"
+        >
+          Quay lại khu vườn
+        </button>
+      </div>
+    );
+  }
+
+  const def = PLANTS[plot.id];
+  const tier = TIERS[def.tier];
+  const sky = getSkyMode(state.t);
+  const pct = Math.min(100, Math.round((plot.growth / def.days) * 100));
+  const ripe = plot.growth >= def.days && plot.health > 0;
+  const dead = plot.health <= 0;
+  const levels = getTraitLevels(state, plot.id);
+  const speed = getGrowthSpeed(state, plot.id);
+  const canFeedToday = state.t - plot.fed >= 24;
+  const hoursUntilFeed = Math.max(0, Math.ceil(24 - (state.t - plot.fed)));
+  const remainingDays = Math.max(0, (def.days - plot.growth) / speed);
+
+  const handlePullClick = () => {
+    if (!confirmPull) {
+      setConfirmPull(true);
+      setTimeout(() => setConfirmPull(false), 4000);
+      return;
+    }
+    setConfirmPull(false);
+    onPull();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onBack}
+          className="btn-tactile p-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] shadow-[0_2px_0_var(--line)] cursor-pointer"
+          aria-label="Quay lại khu vườn"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <div>
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-2xl font-extrabold text-[var(--ink)]">{def.n}</h2>
+            <span className="text-sm font-semibold" style={{ color: tier.color }}>
+              {tier.name}
+            </span>
+          </div>
+          <p className="text-xs text-[var(--mut)]">
+            Ô đất #{plotIndex + 1} · Tốc độ gen {Math.round(speed * 100)}%
+            {!ripe && !dead && ` · Dự kiến còn ${remainingDays.toFixed(1)} ngày`}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-12 items-start">
+        {/* Plant Portrait */}
+        <div className="lg:col-span-6 rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_6px_0_var(--wood-dark)] p-3">
+          <SceneFrame sky={sky} className="min-h-[300px] sm:min-h-[360px] flex items-end justify-center">
+            <PlantArt
+              id={plot.id}
+              growth={plot.growth}
+              health={plot.health}
+              watered={plot.moist >= 30}
+              sway={!dead}
+              className="w-full max-w-[330px] h-auto"
+            />
+          </SceneFrame>
+        </div>
+
+        {/* Care Panel */}
+        <div className="lg:col-span-6 space-y-4">
+          <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-4">
+            {/* Growth */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-[var(--ink)]">Tiến độ sinh trưởng</span>
+                <span className="font-bold text-[var(--green)] tabular-nums">
+                  {plot.growth.toFixed(1)} / {def.days} ngày ({pct}%)
+                </span>
+              </div>
+              <div className="h-3.5 rounded-full bg-[var(--line)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#87cc49] to-[#3f7d2e] transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Moisture */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-[var(--ink)]">Độ ẩm đất</span>
+                <span className="font-bold text-sky-600 dark:text-sky-400 tabular-nums">
+                  {Math.round(plot.moist)}% (tốt: 30–90%)
+                </span>
+              </div>
+              <div className="h-3.5 rounded-full bg-[var(--line)] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    plot.moist < 30
+                      ? 'bg-amber-500'
+                      : plot.moist > 90
+                        ? 'bg-indigo-500'
+                        : 'bg-sky-500'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, plot.moist))}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Health */}
+            <div className="flex items-center justify-between text-sm pt-1">
+              <span className="font-semibold text-[var(--ink)]">Sức khỏe</span>
+              <div className="flex items-center gap-1">
+                {dead ? (
+                  <span className="font-semibold text-rose-600">Đã héo úa</span>
+                ) : (
+                  [1, 2, 3, 4, 5].map((n) => (
+                    <Heart
+                      key={n}
+                      className={`w-4 h-4 ${
+                        n <= Math.ceil(plot.health)
+                          ? 'text-rose-500 fill-rose-500'
+                          : 'text-[var(--line)]'
+                      }`}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Primary Actions */}
+            <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[var(--line)]">
+              {ripe && !dead ? (
+                <button
+                  onClick={onHarvest}
+                  className="btn-tactile flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white text-sm font-bold shadow-[0_4px_0_#b45309] cursor-pointer"
+                >
+                  <Scissors className="w-4 h-4" />
+                  Thu hoạch (+vé quay)
+                </button>
+              ) : (
+                <button
+                  onClick={onWater}
+                  disabled={state.water <= 0 || dead || ripe}
+                  className="btn-tactile flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 text-white text-sm font-semibold shadow-[0_4px_0_#0369a1] disabled:opacity-45 cursor-pointer"
+                >
+                  <DropIcon className="w-4 h-4" />
+                  Tưới nước (+30%)
+                </button>
+              )}
+
+              <button
+                onClick={onUseBoost}
+                disabled={state.boost <= 0 || dead || ripe}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-semibold shadow-[0_4px_0_#0f766e] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+              >
+                <BoostIcon className="w-4 h-4" />
+                Tăng tốc ({state.boost})
+              </button>
+
+              <button
+                onClick={handlePullClick}
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer whitespace-nowrap ${
+                  confirmPull
+                    ? 'bg-rose-600 text-white shadow-[0_4px_0_#9f1239]'
+                    : 'bg-[var(--paper-alt)] text-[var(--mut)] border border-[var(--line)] shadow-[0_3px_0_var(--line)]'
+                }`}
+              >
+                <Trash2 className="w-4 h-4" />
+                {confirmPull ? 'Bấm lần nữa' : 'Nhổ cây'}
+              </button>
+            </div>
+          </div>
+
+          {/* Composting Section */}
+          <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="font-display font-bold text-lg text-[var(--ink)]">Bón phân</h3>
+              <span className="text-xs text-[var(--mut)]">
+                {canFeedToday ? 'Sẵn sàng bón hôm nay' : `Còn ${hoursUntilFeed} giờ nữa`}
+              </span>
+            </div>
+
+            <p className="text-xs text-[var(--mut)]">
+              Công thức hợp nhất: <strong className="text-[var(--ink)]">{formatRecipe(def.mix)}</strong>. {def.tip}
+            </p>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={onFeedUniversal}
+                disabled={state.universal <= 0 || !canFeedToday || dead || ripe}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold shadow-[0_3px_0_#92400e] disabled:opacity-40 cursor-pointer"
+              >
+                <UniversalBagIcon className="w-4 h-4" />
+                Phân vạn năng ({state.universal})
+              </button>
+
+              {state.bags.map((bag) => {
+                const isReady = bag.ready <= state.t;
+                const isPerfect = MATERIAL_KEYS.every((k) => bag.r[k] === def.mix[k]);
+                return (
+                  <button
+                    key={bag.id}
+                    onClick={() => onFeedBag(bag.id)}
+                    disabled={!isReady || !canFeedToday || dead || ripe}
+                    className={`btn-tactile px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer disabled:opacity-40 ${
+                      isPerfect
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-[var(--paper-alt)] border-[var(--line)] text-[var(--ink)]'
+                    }`}
+                  >
+                    {formatRecipe(bag.r)}
+                    {isReady ? (isPerfect ? ' · Hợp!' : '') : ` (${Math.ceil(bag.ready - state.t)}g)`}
+                  </button>
+                );
+              })}
+
+              {state.bags.length === 0 && (
+                <button
+                  onClick={onGoMix}
+                  className="btn-tactile px-3.5 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] cursor-pointer"
+                >
+                  Đi trộn phân mới
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Active Gene Summary */}
+          <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[var(--mut)] space-x-3">
+              {TRAITS.map((tr) => (
+                <span key={tr.index} className="inline-block tabular-nums">
+                  <strong className="text-[var(--ink)]">{tr.name}</strong> Cấp {levels[tr.index]}/5
+                </span>
+              ))}
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mut)] tabular-nums">
+              <CoinIcon className="w-4 h-4" />
+              Giá cơ bản {TIERS[def.tier].basePrice} xu
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

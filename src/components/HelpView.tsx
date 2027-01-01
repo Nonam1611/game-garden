@@ -1,0 +1,134 @@
+import React, { useState } from 'react';
+import { Clock, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
+import type { GameState } from '../game/types';
+
+interface HelpViewProps {
+  state: GameState;
+  onToggleFast: () => void;
+  onSkipHours: (hours: number) => void;
+  onToggleTheme: () => void;
+  onToggleSound: () => void;
+  onResetGame: () => void;
+}
+
+export const HelpView: React.FC<HelpViewProps> = ({
+  state,
+  onToggleFast,
+  onSkipHours,
+  onToggleTheme,
+  onToggleSound,
+  onResetGame,
+}) => {
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const handleResetClick = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setTimeout(() => setConfirmReset(false), 5000);
+      return;
+    }
+    setConfirmReset(false);
+    onResetGame();
+  };
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <div>
+        <h2 className="text-2xl font-extrabold text-[var(--ink)]">Hướng dẫn &amp; Cài đặt</h2>
+        <p className="text-sm text-[var(--mut)]">
+          Tất cả tiến trình vườn cây, thẻ sưu tầm và xu được lưu tự động trên trình duyệt của bạn.
+        </p>
+      </div>
+
+      {/* How to Play */}
+      <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3 text-sm text-[var(--ink)] leading-relaxed">
+        <h3 className="font-display font-bold text-lg">Cách chơi nhanh</h3>
+        <ol className="list-decimal list-inside space-y-2 text-[var(--mut)]">
+          <li>
+            <strong className="text-[var(--ink)]">Trồng &amp; chăm cây:</strong> Gieo hạt ở Khu vườn, giữ độ ẩm đất từ 30% đến 90%. Thời tiết mô phỏng đổi mỗi 6 giờ (Mưa tự tưới, Nắng gắt bốc hơi nhanh).
+          </li>
+          <li>
+            <strong className="text-[var(--ink)]">Trộn &amp; ủ phân NPK:</strong> Ghép đúng 4 phần cỏ vụn (N), bột xương (P), vỏ chuối (K) hợp từng loài để cây lớn vọt +1 ngày. Có thể dùng Phân vạn năng mua ở Cửa hàng.
+          </li>
+          <li>
+            <strong className="text-[var(--ink)]">Thu hoạch &amp; bán ở Chợ quê:</strong> Cây chín thu hoạch được nông sản và tặng kèm vé quay. Chợ quê có 3 món giá cao (+35%) và 3 đơn hàng thương lái mỗi ngày.
+          </li>
+          <li>
+            <strong className="text-[var(--ink)]">Quay thẻ &amp; nâng gen:</strong> Dùng vé quay trong 6 cấp độ (Thường → Thần thoại). Thẻ trùng dùng nâng 4 đặc tính gen trội và gen lặn trong Sổ cây, giúp cây lớn nhanh hơn, chịu hạn tốt hơn và bán giá cao hơn.
+          </li>
+          <li>
+            <strong className="text-[var(--ink)]">Lai giống:</strong> Ghép 2 loài cây trong Phòng di truyền để mở khóa các công thức bí ẩn và nhận thẻ đột biến bậc cao.
+          </li>
+        </ol>
+      </section>
+
+      {/* Time & Simulation Controls */}
+      <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3">
+        <div className="flex items-center gap-2">
+          <Clock className="w-5 h-5 text-[var(--green)]" />
+          <h3 className="font-display font-bold text-lg text-[var(--ink)]">Thời gian &amp; Thử nhanh</h3>
+        </div>
+        <p className="text-sm text-[var(--mut)]">
+          Chế độ hiện tại:{' '}
+          <strong className="text-[var(--ink)]">
+            {state.fast ? 'Thử nhanh (1 phút thật = 1 ngày game)' : 'Thời gian thật (cây vẫn lớn khi đóng trang)'}
+          </strong>
+        </p>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            onClick={onToggleFast}
+            className="btn-tactile px-4 py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer"
+          >
+            {state.fast ? 'Về thời gian thật' : 'Bật thử nhanh'}
+          </button>
+          <button
+            onClick={() => onSkipHours(6)}
+            className="btn-tactile px-4 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-sm font-semibold text-[var(--ink)] shadow-[0_3px_0_var(--line)] cursor-pointer"
+          >
+            Tua nhanh +6 giờ
+          </button>
+          <button
+            onClick={() => onSkipHours(24)}
+            className="btn-tactile px-4 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-sm font-semibold text-[var(--ink)] shadow-[0_3px_0_var(--line)] cursor-pointer"
+          >
+            Sang ngày mới (+24 giờ)
+          </button>
+        </div>
+      </section>
+
+      {/* Preferences & Data Reset */}
+      <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-4">
+        <h3 className="font-display font-bold text-lg text-[var(--ink)]">Giao diện &amp; Dữ liệu</h3>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            onClick={onToggleTheme}
+            className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-sm font-semibold text-[var(--ink)] cursor-pointer"
+          >
+            {state.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {state.theme === 'dark' ? 'Chuyển nền sáng' : 'Chuyển nền tối'}
+          </button>
+
+          <button
+            onClick={onToggleSound}
+            className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-sm font-semibold text-[var(--ink)] cursor-pointer"
+          >
+            {state.sound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            {state.sound ? 'Đang bật âm thanh' : 'Đang tắt âm thanh'}
+          </button>
+
+          <button
+            onClick={handleResetClick}
+            className={`btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer ${
+              confirmReset
+                ? 'bg-rose-600 text-white shadow-[0_3px_0_#9f1239]'
+                : 'bg-[var(--paper-alt)] border border-[var(--line)] text-rose-700 dark:text-rose-400'
+            }`}
+          >
+            <RotateCcw className="w-4 h-4" />
+            {confirmReset ? 'Bấm lần nữa để xóa dữ liệu' : 'Chơi lại từ đầu'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+};
