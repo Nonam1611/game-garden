@@ -48,6 +48,7 @@ export type ViewKey =
   | 'seed_market'
   | 'exhibition'
   | 'sanctuary'
+  | 'battle'
   | 'guide'
   | 'help';
 
@@ -487,6 +488,51 @@ export interface WeeklyQuestDef {
   reward: Partial<Record<ResourceKey, number>>;
 }
 
+export interface CheckinRewardDef {
+  day: number; // 1..30
+  label?: string;
+  milestone?: boolean;
+  mythic?: boolean;
+  rewards: Partial<Record<ResourceKey, number>>;
+}
+
+export type BattleSkillKind = 'special' | 'active' | 'passive' | 'support';
+
+export type BattleElement = 'Mộc' | 'Thủy' | 'Hỏa' | 'Quang' | 'Độc' | 'Phong' | 'Thánh';
+
+export interface BattleSkillDef {
+  kind: BattleSkillKind;
+  name: string;
+  element: BattleElement;
+  energyCost: number; // 0 for passive
+  cooldown: number; // turns, 0 for passive
+  desc: string;
+  powerPct?: number;
+}
+
+export interface BattleStats {
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  power: number;
+}
+
+export interface BattleStageDef {
+  id: string;
+  index: number;
+  name: string;
+  biome: string;
+  recommendedPower: number;
+  turnsLimit: number;
+  enemies: string[]; // plantIds
+  enemyLevel: number;
+  ruleText: string;
+  previewRewards: Partial<Record<ResourceKey, number>>;
+  colorFrom: string;
+  colorTo: string;
+}
+
 export interface GameState {
   version: number;
   t: number; // game hours
@@ -546,4 +592,7 @@ export interface GameState {
   specialTraits: Record<string, string>; // speciesId -> SpecialTraitDef.id
   specialMats: Record<SpecialMaterialKey, number>;
   fertilizers: Record<FertilizerKey, number>;
+  // Plant Leveling (Max 100) & Battle Mode Prep (Phase 2)
+  plantLv: Record<string, number>;
+  battleDeck: string[];
 }

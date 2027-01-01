@@ -1,5 +1,6 @@
 import type {
   CareBookDef,
+  CheckinRewardDef,
   ExhibitionTheme,
   HelperDef,
   HelperKey,
@@ -264,6 +265,15 @@ const ARCHETYPE_INFO: Record<string, [number, string]> = {
   chuoi: [3, 'Lá rộng nên uống nhiều nước.'],
   long: [1, 'Họ xương rồng, cần trụ leo, sợ úng.'],
   lan: [1, 'Ưa ẩm nhẹ và bóng râm.'],
+  bamboo: [1, 'Thân đốt thẳng, dẻo dai và chịu gió tốt.'],
+  mushroom: [3, 'Ưa ẩm, bóng râm và đất giàu mùn hữu cơ.'],
+  cactus: [1, 'Cực chịu hạn, ưa nắng gắt và đất cát thoát nước.'],
+  palm: [2, 'Tán rộng nhiệt đới, thích nắng ấm và gió biển.'],
+  bonsai: [2, 'Dáng thế cổ thụ nghệ thuật, cần chăm tỉa đều tay.'],
+  berry: [2, 'Quả mọng thành chùm, ưa mát nhẹ và giàu kali.'],
+  herb: [2, 'Thảo mộc thơm dễ trồng, ưa đất tơi xốp đủ ẩm.'],
+  bell: [2, 'Hoa dáng chuông rủ duyên dáng, thích sương sớm và gió mát.'],
+  crystal: [1, 'Giống tinh thạch quý hiếm, cộng hưởng mạnh với thời tiết đặc biệt.'],
 };
 
 // First 30 extra plants + 50 BRAND NEW plants = 80 extra rows -> 100 TOTAL PLANTS!
@@ -496,7 +506,57 @@ vh_tinh_van_hd|Tinh Vân Hướng Dương|🌟|6|huongduong|#f7b500>#38bdf8,#ffd
 vh_thuy_tinh_dau|Thủy Tinh Tiên Dâu|🫧|6|dautay|#d92d3a>#7dd3fc,#ffe48a>#e0f2fe
 vh_tu_linh_tulip|Tứ Linh Pha Lê Tulip|✨|6|tulip|#e5484d>#bae6fd,#f5b301>#7dd3fc,#c453b8>#38bdf8
 vh_vu_tru_long|Vũ Trụ Long Hoa|🐉|6|long|#38bdf8
-vh_vinh_hang_thao|Vĩnh Hằng Thần Thảo|♾️|6|spike|#38bdf8`;
+vh_vinh_hang_thao|Vĩnh Hằng Thần Thảo|♾️|6|spike|#38bdf8
+rau_dang|Rau đắng|🌿|0|herb|#4a9e5c
+cai_xoong|Cải xoong|🥬|0|xalach|#a6d46a>#4fa362,#7fbd4c>#38844c,#68a83f>#2d6e3f
+ngo_om|Ngò om|🌱|0|herb|#65b84b
+dau_ha_lan_tim|Đậu Hà Lan tím|🫛|0|dauque|#5fae33>#7c3aed,#9ccc6a>#c4b5fd
+cu_nen|Củ nén|🧅|0|hanh|#eef3d8>#e5cfa8
+bap_non|Bắp non|🌽|0|bap|#f2c230>#f7df79,#c99714>#d6b647
+tre_xanh|Tre xanh|🎋|1|bamboo|#4d9946
+truc_nhat|Trúc Nhật|🎍|1|bamboo|#62b04f
+nam_rom|Nấm rơm|🍄|1|mushroom|#c49a6c
+nam_kim_cham|Nấm kim châm|🍄|1|mushroom|#f3ecd6
+hoa_chuong_xanh|Hoa chuông xanh|🪻|1|bell|#5b8def
+xuong_rong_tai_tho|Xương rồng tai thỏ|🌵|1|cactus|#5aa14b
+co_bon_la|Cỏ bốn lá|🍀|1|herb|#2fb55c
+qua_sung_rung|Sung rừng|🫐|1|berry|#7a3e65
+nam_linh_chi|Nấm linh chi đỏ|🍄|2|mushroom|#b3392e
+nam_bao_ngu|Nấm bào ngư tím|🍄|2|mushroom|#8e6bbf
+tre_vang|Tre vàng ngà|🎋|2|bamboo|#d9b23b
+xuong_rong_no_hoa|Xương rồng nở hoa|🌵|2|cactus|#f05a94
+dua_xiem|Dừa xiêm xanh|🥥|2|palm|#4b9c46
+co_duoi_cong|Cọ đuôi công|🌴|2|palm|#2d7d4d
+dau_den_rung|Dâu đen rừng|🫐|2|berry|#2d1e4a
+hoa_linh_lan|Hoa linh lan|🔔|2|bell|#f8fafc
+hoa_loa_ken|Hoa loa kèn hồng|🌺|2|bell|#f472b6
+bonsai_si|Bonsai cây si|🪴|2|bonsai|#3c8d49
+bonsai_tung|Bonsai tùng la hán|🌲|3|bonsai|#2a6f47
+bonsai_mai_chieu|Mai chiếu thủy|🌼|3|bonsai|#fef08a
+nam_tuyet|Nấm tuyết trắng|🍄|3|mushroom|#e2e8f0
+xuong_rong_saguaro|Xương rồng sa mạc|🌵|3|cactus|#3f874a
+truc_dao_hong|Trúc đào hồng|🌸|3|bamboo|#f472b6
+dua_sap|Dừa sáp Trà Vinh|🥥|3|palm|#c4a46b
+hoa_bo_cong_anh|Bồ công anh vàng|🌼|3|herb|#facc15
+hoa_tu_dang|Hoa tử đằng|🪻|3|bell|#a78bfa
+bonsai_ngoc_bich|Bonsai ngọc bích|🪴|4|bonsai|#10b981
+nam_hoang_kim|Nấm hoàng kim|🍄|4|mushroom|#f59e0b
+xuong_rong_ruby|Xương rồng Ruby|🌵|4|cactus|#e11d48
+co_hoang_gia|Cọ hoàng gia vàng|🌴|4|palm|#eab308
+truc_thuy_ngoc|Trúc thủy ngọc|🎋|4|bamboo|#14b8a6
+hoa_chuong_vang|Chuông vàng nắng mai|🔔|4|bell|#fbbf24
+pha_le_tim|Thảo tinh thạch tím|💎|4|crystal|#9333ea
+nam_thien_ha|Nấm thiên hà|🍄|5|mushroom|#6366f1
+bonsai_phuong_do|Bonsai phượng đỏ|🔥|5|bonsai|#ef4444
+truc_phuong_hoang|Trúc phượng hoàng|🎋|5|bamboo|#f97316
+hoa_chuong_bang|Chuông băng vĩnh cửu|❄️|5|bell|#7dd3fc
+pha_le_hong_ngoc|Hoa hồng ngọc tinh|💎|5|crystal|#f43f5e
+dua_thien_dinh|Dừa thiên đỉnh|🌴|5|palm|#06b6d4
+vh_bonsai_co_dai|Bonsai Cổ Thụ Thái Sơ|🌳|6|bonsai|#38bdf8
+vh_nam_tinh_tu|Linh Chi Tinh Tú|🍄|6|mushroom|#60a5fa
+vh_pha_le_thai_cuc|Liên Tinh Thái Cực|💠|6|crystal|#38bdf8
+vh_truc_thien_menh|Trúc Thiên Mệnh|🎋|6|bamboo|#7dd3fc
+vh_chuong_ngoc_vu_tru|Chuông Ngọc Vũ Trụ|🔔|6|bell|#a5f3fc`;
 
 const ARCHETYPE_WEATHERS: Record<string, { pref: WeatherKey[]; harsh: WeatherKey[] }> = {
   raumuong: { pref: ['mua_nhe', 'mua', 'may'], harsh: ['gat'] },
@@ -526,6 +586,15 @@ const ARCHETYPE_WEATHERS: Record<string, { pref: WeatherKey[]; harsh: WeatherKey
   chuoi: { pref: ['mua_nhe', 'nang_nhe', 'mua'], harsh: ['gat'] },
   long: { pref: ['nang', 'gat'], harsh: ['mua', 'suong_mu'] },
   lan: { pref: ['suong_mu', 'may', 'mua_nhe'], harsh: ['gat'] },
+  bamboo: { pref: ['gio_mat', 'mua_nhe', 'nang_nhe'], harsh: ['gat'] },
+  mushroom: { pref: ['mua', 'suong_mu', 'may'], harsh: ['gat', 'nang'] },
+  cactus: { pref: ['gat', 'nang'], harsh: ['mua', 'mua_nhe'] },
+  palm: { pref: ['nang', 'gio_mat', 'nang_nhe'], harsh: ['suong_mu'] },
+  bonsai: { pref: ['nang_nhe', 'gio_mat', 'suong_mu'], harsh: ['gat'] },
+  berry: { pref: ['suong_mu', 'may', 'gio_mat'], harsh: ['gat'] },
+  herb: { pref: ['mua_nhe', 'nang_nhe', 'may'], harsh: ['gat'] },
+  bell: { pref: ['suong_mu', 'gio_mat', 'mua_nhe'], harsh: ['gat'] },
+  crystal: { pref: ['suong_mu', 'gio_mat', 'may'], harsh: ['gat'] },
 };
 
 const builtPlants: Record<string, PlantDef> = {};
@@ -611,14 +680,14 @@ export const CARE_BOOKS: CareBookDef[] = [
     title: 'Cẩm nang Tưới nước & Thời tiết',
     subtitle: 'Tập 1 · Khoa học độ ẩm',
     price: 45,
-    desc: 'Mở khóa bảng nhu cầu nước & khí hậu thích hợp của cả 250 loài cây cùng dự báo 8 trạng thái thời tiết.',
+    desc: 'Mở khóa bảng nhu cầu nước & khí hậu thích hợp của cả 300 loài cây cùng dự báo 8 trạng thái thời tiết.',
   },
   {
     id: 'npk_compost',
     title: 'Bí kíp Phối & Ủ phân NPK',
     subtitle: 'Tập 2 · Dinh dưỡng đa hệ',
     price: 65,
-    desc: 'Mở khóa công thức NPK chuẩn cho toàn bộ 250 loài cây cùng mẹo phối phân hoá học, vi sinh và khoáng.',
+    desc: 'Mở khóa công thức NPK chuẩn cho toàn bộ 300 loài cây cùng mẹo phối phân hoá học, vi sinh và khoáng.',
   },
   {
     id: 'genetics_breed',
@@ -1240,4 +1309,39 @@ export const RESTORATION_ZONES: RestorationZoneDef[] = [
 ];
 
 export const MAX_LEGACY_SLOTS = 6;
+
+// --- Expanded 30-Day Check-In Reward Calendar ---
+export const CHECKIN_REWARDS: CheckinRewardDef[] = [
+  { day: 1, rewards: { tk: 1, coin: 30, water: 5 } },
+  { day: 2, rewards: { coin: 40, co: 3, xuong: 3, chuoi: 3 } },
+  { day: 3, rewards: { tk: 1, essence: 15, water: 6 } },
+  { day: 4, rewards: { coin: 55, chem_fast: 1, water: 5 } },
+  { day: 5, rewards: { tk: 2, essence: 20, coin: 45 } },
+  { day: 6, rewards: { boost: 1, mineral_dust: 1, coin: 50 } },
+  { day: 7, label: 'Rương tuần 1', milestone: true, rewards: { tk: 4, coin: 120, essence: 40, universal: 1, water: 10 } },
+  { day: 8, rewards: { coin: 60, co: 4, xuong: 4, chuoi: 4 } },
+  { day: 9, rewards: { tk: 2, water: 8, star_sap: 1 } },
+  { day: 10, rewards: { essence: 30, bio_shield: 1, coin: 65 } },
+  { day: 11, rewards: { tk: 2, ether_dew: 1, coin: 60 } },
+  { day: 12, rewards: { boost: 1, mineral_gold: 1, water: 8 } },
+  { day: 13, rewards: { tk: 2, essence: 35, chrono_shard: 1 } },
+  { day: 14, label: 'Rương tuần 2', milestone: true, rewards: { tk: 5, coin: 180, essence: 65, universal: 1, moon_dust: 1, water: 12 } },
+  { day: 15, rewards: { coin: 80, essence: 35, co: 5, xuong: 5, chuoi: 5 } },
+  { day: 16, rewards: { tk: 2, organic_prime: 1, coin: 75 } },
+  { day: 17, rewards: { boost: 2, water: 10, mineral_dust: 2 } },
+  { day: 18, rewards: { tk: 2, essence: 45, star_sap: 1 } },
+  { day: 19, rewards: { coin: 95, chem_fast: 1, bio_shield: 1 } },
+  { day: 20, rewards: { tk: 3, essence: 50, ether_dew: 1 } },
+  { day: 21, label: 'Rương tuần 3', milestone: true, rewards: { tk: 6, coin: 240, essence: 90, universal: 2, crystal_dew: 1, water: 15 } },
+  { day: 22, rewards: { coin: 100, co: 6, xuong: 6, chuoi: 6 } },
+  { day: 23, rewards: { tk: 3, essence: 55, chrono_shard: 1 } },
+  { day: 24, rewards: { boost: 2, mineral_gold: 1, coin: 110 } },
+  { day: 25, rewards: { tk: 3, essence: 60, moon_dust: 1 } },
+  { day: 26, rewards: { organic_prime: 2, water: 12, coin: 120 } },
+  { day: 27, rewards: { tk: 4, essence: 75, star_sap: 2, ether_dew: 1 } },
+  { day: 28, label: 'Rương tuần 4', milestone: true, rewards: { tk: 8, coin: 320, essence: 130, universal: 2, crystal_dew: 1, boost: 2 } },
+  { day: 29, rewards: { tk: 4, coin: 180, essence: 95, chrono_shard: 2, mineral_dust: 2 } },
+  { day: 30, label: 'Đại lễ 30 ngày', milestone: true, mythic: true, rewards: { tk: 12, coin: 550, essence: 220, universal: 3, ancient_compost: 1, boost: 3, water: 25 } },
+];
+
 

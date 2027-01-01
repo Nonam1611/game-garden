@@ -1,3 +1,4 @@
+import { getPlantLevel, getPlantLevelBonuses, MAX_BATTLE_DECK, MAX_PLANT_LEVEL } from './battle';
 import {
   BREAKTHROUGH_COSTS,
   BREED_RECIPES,
@@ -603,6 +604,8 @@ export function createInitialState(): GameState {
     specialTraits: {},
     specialMats: createEmptySpecialMats(),
     fertilizers: createEmptyFertilizers(),
+    plantLv: {},
+    battleDeck: ['raumuong', 'xalach', 'cachua'],
   };
 }
 
@@ -708,6 +711,20 @@ export function hydrateState(raw: Partial<GameState>): GameState {
       ...createEmptyFertilizers(),
       ...(raw.fertilizers && typeof raw.fertilizers === 'object' ? raw.fertilizers : {}),
     },
+    plantLv: (() => {
+      const out: Record<string, number> = {};
+      if (raw.plantLv && typeof raw.plantLv === 'object') {
+        for (const [k, v] of Object.entries(raw.plantLv)) {
+          if (PLANTS[k] && typeof v === 'number' && Number.isFinite(v)) {
+            out[k] = Math.max(1, Math.min(MAX_PLANT_LEVEL, Math.floor(v)));
+          }
+        }
+      }
+      return out;
+    })(),
+    battleDeck: Array.isArray(raw.battleDeck)
+      ? Array.from(new Set(raw.battleDeck.filter((id): id is string => typeof id === 'string' && Boolean(PLANTS[id]) && Boolean(lv[id])))).slice(0, MAX_BATTLE_DECK)
+      : Object.keys(lv).slice(0, MAX_BATTLE_DECK),
   };
 
   if (merged.ordersDay !== merged.day || merged.orders.length === 0) {
@@ -817,7 +834,8 @@ export function getGrowthSpeed(state: GameState, plantId: string, weather?: Weat
   const evo = getEvolutionStars(state, plantId);
   const sp = getSpecialTraitForPlant(state, plantId);
   const btMult = 1 + bt * 0.12 + evo * 0.12 + (sp ? (sp.growthPct * (1 + (bt - 1) * 0.35)) / 100 : 0);
-  return (1 + 0.1 * levels[0] + sunBonus + 0.025 * totalUpgrades) * btMult;
+  const lvBonus = getPlantLevelBonuses(getPlantLevel(state, plantId));
+  return (1 + 0.1 * levels[0] + sunBonus + 0.025 * totalUpgrades) * btMult * (1 + lvBonus.growthPct / 100);
 }
 
 export function getFertilizerBonusMult(state: GameState, plantId: string): number {
@@ -872,18 +890,21 @@ export function getSellPrice(state: GameState, plantId: string, hotCrops?: strin
   const evo = getEvolutionStars(state, plantId);
   const sp = getSpecialTraitForPlant(state, plantId);
   const btSellMult = 1 + bt * 0.1 + evo * 0.22 + (sp ? sp.sellPct / 100 : 0);
+  const lvBonus = getPlantLevelBonuses(getPlantLevel(state, plantId));
   const base =
     TIERS[def.tier].basePrice *
     (1 + 0.18 * levels[1]) *
     (1 + legacy.sell / 100) *
-    btSellMult;
+    btSellMult *
+    (1 + lvBonus.sellPct / 100);
   const hotMult = hotCrops && hotCrops.includes(plantId) ? 1.35 : 1;
   return Math.round(base * hotMult);
 }
 
 export function getExtraYieldChance(state: GameState, plantId: string): number {
   const levels = getTraitLevels(state, plantId);
-  return Math.min(90, levels[1] * 10 + getEvolutionStars(state, plantId) * 4);
+  const lvBonus = getPlantLevelBonuses(getPlantLevel(state, plantId));
+  return Math.min(95, Math.round(levels[1] * 10 + getEvolutionStars(state, plantId) * 4 + lvBonus.extraYieldPct));
 }
 
 export function getUpgradeCost(currentLevel: number): number {

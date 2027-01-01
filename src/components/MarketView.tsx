@@ -32,7 +32,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
       <div>
         <h2 className="text-2xl font-extrabold text-[var(--ink)]">Chợ quê</h2>
         <p className="text-sm text-[var(--mut)]">
-          Bán nông sản, giao đơn hàng thương lái và mua sách hướng dẫn chăm sóc 150 loài cây.
+          Bán nông sản, giao đơn hàng thương lái và mua sách hướng dẫn chăm sóc 300 loài cây.
         </p>
       </div>
 

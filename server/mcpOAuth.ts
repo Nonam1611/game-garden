@@ -1055,7 +1055,7 @@ function renderConsentPage(opts: {
     <div class="box">
       <strong>Quyền được yêu cầu:</strong>
       <ul>
-        <li><strong>catalog:read:</strong> Tra cứu 150 loài cây, sâu bệnh, sinh vật hỗ trợ, công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu và dự báo thời tiết.</li>
+        <li><strong>catalog:read:</strong> Tra cứu 300 loài cây, sâu bệnh, sinh vật hỗ trợ, công thức NPK, 30 công thức lai giống, 8 gen, thành tựu và dự báo thời tiết.</li>
         <li><strong>garden:read:</strong> Đọc toàn bộ giao diện web và trạng thái luống đất, sâu bệnh, sinh vật hỗ trợ, auto tưới (&lt;30% → &gt;90%) cá nhân của bạn (chỉ bật khi nhập mã liên kết từ trong game).</li>
       </ul>
     </div>
@@ -1485,13 +1485,13 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
 const MCP_TOOLS = [
   {
     name: 'list_plants',
-    description: 'Liệt kê và lọc 150 loài cây trong game Vườn Mầm theo cấp độ hiếm (0: Thường → 5: Thần thoại) hoặc từ khóa tên cây.',
+    description: 'Liệt kê và lọc 300 loài cây trong game Vườn Mầm theo cấp độ hiếm (0: Thường → 6: Vĩnh Hằng) hoặc từ khóa tên cây.',
     inputSchema: {
       type: 'object',
       properties: {
-        tier: { type: 'integer', minimum: 0, maximum: 5, description: 'Cấp độ hiếm (0..5)' },
+        tier: { type: 'integer', minimum: 0, maximum: 6, description: 'Cấp độ hiếm (0..6)' },
         query: { type: 'string', description: 'Từ khóa tìm theo tên cây' },
-        limit: { type: 'integer', minimum: 1, maximum: 150, description: 'Số lượng kết quả tối đa (mặc định 20)' },
+        limit: { type: 'integer', minimum: 1, maximum: 300, description: 'Số lượng kết quả tối đa (mặc định 20)' },
       },
     },
   },
@@ -1568,7 +1568,7 @@ async function executeTool(
   if (name === 'list_plants') {
     const tierFilter = typeof args['tier'] === 'number' ? args['tier'] : null;
     const query = typeof args['query'] === 'string' ? args['query'].trim().toLowerCase() : '';
-    const limit = typeof args['limit'] === 'number' ? Math.max(1, Math.min(150, args['limit'])) : 20;
+    const limit = typeof args['limit'] === 'number' ? Math.max(1, Math.min(300, args['limit'])) : 20;
 
     const list = PLANT_IDS.filter((id) => {
       const def = PLANTS[id];
@@ -1836,12 +1836,13 @@ async function executeTool(
         'garden (Khu vườn - luống đất, sâu bệnh, sinh vật hỗ trợ, AFK)',
         'seeds (Chọn giống gieo xuống luống đất)',
         'plant (Chăm sóc từng luống đất)',
-        'gacha (Quay thẻ 150 loài cây)',
-        'book (Sổ cây & 8 gen di truyền)',
+        'gacha (Quay thẻ 300 loài cây)',
+        'book (Sổ cây, nâng Level 100 & 8 gen di truyền)',
+        'battle (Chinh chiến - chuẩn bị đội hình 3 thẻ, 4 kĩ năng & 8 ải)',
         'gene (Phòng lai giống 30 công thức ẩn)',
         'market (Chợ quê & sạp sách chăm cây)',
         'shop (Cửa hàng trao đổi)',
-        'task (Nhiệm vụ ngày, tuần & 50 thành tựu)',
+        'task (Lịch điểm danh 30 ngày, nhiệm vụ ngày/tuần & thành tựu)',
         'mix (Ủ phân NPK)',
         'guide (Sách hướng dẫn chăm sóc cây)',
         'puzzle (Giải đố & Mẹo)',
@@ -1974,7 +1975,7 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
         protocolVersion: String(params['protocolVersion'] || '2025-03-26'),
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'vuon-mam-mcp', version: '1.0.0' },
-        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 150 loài cây trên luống đất, 6 sâu bệnh/dịch bệnh, 6 sinh vật hỗ trợ, auto tưới thông minh (<30% bật -> >90% ngừng), công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu, dự báo thời tiết và đọc toàn bộ giao diện web (read_full_ui).',
+        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 300 loài cây trên luống đất, 6 sâu bệnh/dịch bệnh, 6 sinh vật hỗ trợ, auto tưới thông minh (<30% bật -> >90% ngừng), công thức NPK, 30 công thức lai giống, 8 gen, nâng Level 100, lịch điểm danh 30 ngày, dự báo thời tiết và đọc toàn bộ giao diện web (read_full_ui).',
       },
     });
     return;

@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Dna, Recycle, Search, Sprout, X } from 'lucide-react';
+import { ArrowUpCircle, Dna, Recycle, Search, Sprout, Swords, X } from 'lucide-react';
+import {
+  ELEMENT_META,
+  getBatchLevelUpCost,
+  getPlantBattleElement,
+  getPlantBattleSkills,
+  getPlantBattleStats,
+  getPlantLevel,
+  getPlantLevelBonuses,
+  MAX_PLANT_LEVEL,
+  SKILL_KIND_META,
+} from '../game/battle';
 import {
   BREAKTHROUGH_COSTS,
   EVOLUTION_COSTS,
@@ -39,6 +50,7 @@ import { PlantArt, SceneFrame } from './SceneFrame';
 interface BookViewProps {
   state: GameState;
   onUpgradeTrait: (plantId: string, traitIdx: number) => void;
+  onUpgradeLevel: (plantId: string, steps: number) => void;
   onRecycleDup: (plantId: string, qty: number) => void;
   onQuickSow: (plantId: string) => void;
   onCraftShards: (plantId: string) => void;
@@ -51,6 +63,7 @@ const PAGE_SIZE = 30;
 export const BookView: React.FC<BookViewProps> = ({
   state,
   onUpgradeTrait,
+  onUpgradeLevel,
   onRecycleDup,
   onQuickSow,
   onCraftShards,
@@ -102,6 +115,13 @@ export const BookView: React.FC<BookViewProps> = ({
   const selSpecialTrait = selectedId
     ? getSpecialTraitForPlant(state, selectedId) || pickSpecialTraitForSpecies(selectedId)
     : null;
+  const selPlantLv = selectedId ? getPlantLevel(state, selectedId) : 1;
+  const selLvBonus = getPlantLevelBonuses(selPlantLv);
+  const selBattleEl = selectedId ? getPlantBattleElement(selectedId) : 'Mộc';
+  const selBattleStats = selectedId
+    ? getPlantBattleStats(selectedId, selPlantLv, selLevels as [number, number, number, number, number, number, number, number], selBt, selEvo)
+    : null;
+  const selBattleSkills = selectedId ? getPlantBattleSkills(selectedId) : null;
 
   return (
     <div className="space-y-5">
@@ -215,6 +235,11 @@ export const BookView: React.FC<BookViewProps> = ({
                     {Array.from({ length: evo }).map((_, sIdx) => (
                       <StarBadgeIcon key={sIdx} className="w-3 h-3" />
                     ))}
+                  </div>
+                )}
+                {owned && (
+                  <div className="absolute bottom-1 right-1 bg-black/60 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums">
+                    Lv.{getPlantLevel(state, id)}
                   </div>
                 )}
               </div>
@@ -405,6 +430,59 @@ export const BookView: React.FC<BookViewProps> = ({
 
             {selOwned && (
               <div className="pt-3 border-t border-[var(--line)] space-y-3">
+                {/* Plant Level 1 -> 100 Panel */}
+                <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-1.5">
+                        <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
+                        Cấp độ cây (Lv.{selPlantLv}/{MAX_PLANT_LEVEL})
+                      </div>
+                      <p className="text-xs text-[var(--mut)] tabular-nums">
+                        +{selLvBonus.sellPct}% giá bán · +{selLvBonus.growthPct}% tốc độ lớn · +{selLvBonus.extraYieldPct}% thu hoạch thêm
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400 tabular-nums">
+                      Lực chiến: {selBattleStats?.power.toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+
+                  <div className="h-2 w-full rounded-full bg-[var(--line)] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-all"
+                      style={{ width: `${(selPlantLv / MAX_PLANT_LEVEL) * 100}%` }}
+                    />
+                  </div>
+
+                  {selPlantLv < MAX_PLANT_LEVEL ? (
+                    <div className="flex flex-wrap gap-2">
+                      {[1, 5, 10].map((step) => {
+                        const batch = getBatchLevelUpCost(selPlantLv, step, selDef.tier);
+                        if (batch.steps === 0) return null;
+                        const canAfford = state.coin >= batch.coin && state.essence >= batch.essence;
+                        return (
+                          <button
+                            key={step}
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => onUpgradeLevel(selectedId, batch.steps)}
+                            className="btn-tactile flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-bold shadow-[0_2px_0_var(--green-dark)] disabled:opacity-40 cursor-pointer flex flex-col items-center gap-0.5 tabular-nums"
+                          >
+                            <span>+{batch.steps} cấp → Lv.{batch.targetLevel}</span>
+                            <span className="text-[10px] opacity-90 font-semibold">
+                              {batch.coin.toLocaleString('vi-VN')} xu · {batch.essence} tinh chất
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                      Đã đạt cấp độ tối đa Lv.100!
+                    </div>
+                  )}
+                </div>
+
                 {/* Breakthrough & 5-Star Evolution Panel */}
                 <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -549,6 +627,43 @@ export const BookView: React.FC<BookViewProps> = ({
                     );
                   })}
                 </div>
+
+                {/* Phase 2 Battle Skills Preview */}
+                {selBattleSkills && (
+                  <div className="pt-3 border-t border-[var(--line)] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-1.5">
+                        <Swords className="w-4 h-4 text-amber-600" />
+                        Bộ 4 kĩ năng Chinh chiến (Sắp ra mắt)
+                      </h4>
+                      <span
+                        className="text-[11px] font-bold px-2 py-0.5 rounded-md"
+                        style={{ color: ELEMENT_META[selBattleEl].color, backgroundColor: ELEMENT_META[selBattleEl].bg }}
+                      >
+                        Hệ {selBattleEl}
+                      </span>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {selBattleSkills.map((sk) => {
+                        const km = SKILL_KIND_META[sk.kind];
+                        return (
+                          <div key={sk.kind} className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-2.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: km.color, backgroundColor: km.bg }}>
+                                {km.label}
+                              </span>
+                              <span className="text-[10px] text-[var(--mut)] tabular-nums">
+                                {sk.kind === 'passive' ? 'Bị động' : `${sk.energyCost} NL · ${sk.cooldown} lượt`}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-[var(--ink)]">{sk.name}</div>
+                            <p className="text-[11px] text-[var(--mut)] leading-snug">{sk.desc}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

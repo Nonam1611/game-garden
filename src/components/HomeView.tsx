@@ -11,6 +11,7 @@ import {
   Sparkles,
   Sprout,
   Store,
+  Swords,
   ShoppingBag,
   ShoppingBasket,
   Trophy,
@@ -115,6 +116,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
       icon: <ShieldCheck className="w-5 h-5" />,
       accent: 'text-teal-700 dark:text-teal-400 bg-teal-500/12',
       hint: `${(state.restorationDone || []).length}/${RESTORATION_ZONES.length} vùng`,
+    },
+    {
+      view: 'battle',
+      title: 'Chinh chiến',
+      desc: 'Chuẩn bị đội hình 3 thẻ, 4 kĩ năng mỗi cây & 8 ải đấu theo lượt.',
+      icon: <Swords className="w-5 h-5" />,
+      accent: 'text-amber-700 dark:text-amber-300 bg-amber-500/15',
+      hint: 'Sắp ra mắt',
     },
     {
       view: 'market',
@@ -253,7 +262,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     onClick={onClaimCheckin}
                     className="btn-tactile flex-1 min-w-[140px] px-5 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm shadow-[0_4px_0_#b45309] hover:brightness-105 whitespace-nowrap cursor-pointer"
                   >
-                    Điểm danh ngày {state.streak + 1}
+                    Điểm danh ngày {((state.stats?.totalCheckins || 0) % 30) + 1}/30
                   </button>
                 ) : (
                   <button

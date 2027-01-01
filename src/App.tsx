@@ -36,6 +36,7 @@ import {
   Sprout,
   Store,
   Sun,
+  Swords,
   Trophy,
   User,
   Wind,
@@ -70,11 +71,14 @@ const MixView = lazy(() => import('./components/MixView').then((m) => ({ default
 const PuzzlesView = lazy(() => import('./components/PuzzlesView').then((m) => ({ default: m.PuzzlesView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
+const BattlePrepView = lazy(() => import('./components/BattlePrepView').then((m) => ({ default: m.BattlePrepView })));
 import { auth, googleProvider, testFirestoreConnection } from './firebase';
 import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
 import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
+import { getBatchLevelUpCost, getPlantLevel, MAX_BATTLE_DECK, MAX_PLANT_LEVEL } from './game/battle';
 import {
+  CHECKIN_REWARDS,
   COLLECTOR_NAMES,
   FERTILIZERS,
   HELPERS,
@@ -84,6 +88,7 @@ import {
   MUTATIONS,
   PLANTS,
   PLOT_UNLOCK_COSTS,
+  RESOURCE_NAMES,
   SPECIAL_MATS,
   THREATS,
   TIERS,
@@ -770,26 +775,34 @@ export default function App() {
     setState((prev) => {
       if (prev.lastCheckinDay === prev.day) return prev;
       const streak = prev.lastCheckinDay === prev.day - 1 ? prev.streak + 1 : 1;
-      const bonusTk = streak % 7 === 0 ? 3 : 1;
-      const coinGain = 20 + Math.min(streak, 7) * 5;
-      sfx('coin');
-      notify(`Điểm danh ngày ${streak}: nhận ${bonusTk} vé quay, ${coinGain} xu và 4 giọt nước.`);
-      markDirty();
-      return {
+      const totalBefore = prev.stats?.totalCheckins || 0;
+      const cycleIdx = totalBefore % CHECKIN_REWARDS.length;
+      const entry = CHECKIN_REWARDS[cycleIdx];
+      let next: GameState = {
         ...prev,
         streak,
         lastCheckinDay: prev.day,
-        tk: prev.tk + bonusTk,
-        coin: prev.coin + coinGain,
-        water: prev.water + 4,
         done: { ...prev.done, checkin: true },
         stats: {
           ...prev.stats,
-          totalCheckins: prev.stats.totalCheckins + 1,
-          totalCoinEarned: prev.stats.totalCoinEarned + coinGain,
+          totalCheckins: totalBefore + 1,
+          totalCoinEarned: prev.stats.totalCoinEarned + (entry.rewards.coin || 0),
           maxStreak: Math.max(prev.stats.maxStreak, streak),
         },
       };
+      const parts: string[] = [];
+      for (const [rk, qty] of Object.entries(entry.rewards) as Array<[ResourceKey, number]>) {
+        if (qty > 0) {
+          next = addResource(next, rk, qty);
+          parts.push(`${qty} ${RESOURCE_NAMES[rk]}`);
+        }
+      }
+      sfx(entry.milestone ? 'pullMythic' : 'coin');
+      notify(
+        `Điểm danh ngày ${entry.day}/30${entry.label ? ` (${entry.label})` : ''}: nhận ${parts.join(', ')}.`
+      );
+      markDirty();
+      return next;
     });
   };
 
@@ -1755,6 +1768,49 @@ export default function App() {
     });
   };
 
+  const handleUpgradePlantLevel = (plantId: string, steps: number) => {
+    setState((prev) => {
+      const def = PLANTS[plantId];
+      if (!def || !prev.lv[plantId]) return prev;
+      const curLv = getPlantLevel(prev, plantId);
+      if (curLv >= MAX_PLANT_LEVEL) return prev;
+      const batch = getBatchLevelUpCost(curLv, steps, def.tier);
+      if (batch.steps <= 0 || prev.coin < batch.coin || prev.essence < batch.essence) return prev;
+      sfx('upgrade');
+      notify(
+        `Đã nâng ${def.n} từ Lv.${curLv} lên Lv.${batch.targetLevel}/${MAX_PLANT_LEVEL}!`
+      );
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - batch.coin,
+        essence: prev.essence - batch.essence,
+        plantLv: {
+          ...(prev.plantLv || {}),
+          [plantId]: batch.targetLevel,
+        },
+      };
+    });
+  };
+
+  const handleToggleBattleDeck = (plantId: string) => {
+    setState((prev) => {
+      if (!PLANTS[plantId] || !prev.lv[plantId]) return prev;
+      const cur = Array.isArray(prev.battleDeck) ? prev.battleDeck.filter((id) => Boolean(PLANTS[id]) && Boolean(prev.lv[id])) : [];
+      if (cur.includes(plantId)) {
+        markDirty();
+        return { ...prev, battleDeck: cur.filter((id) => id !== plantId) };
+      }
+      if (cur.length >= MAX_BATTLE_DECK) {
+        notify(`Đội hình tối đa ${MAX_BATTLE_DECK} thẻ bài. Hãy gỡ bớt 1 cây trước.`);
+        return prev;
+      }
+      sfx('click');
+      markDirty();
+      return { ...prev, battleDeck: [...cur, plantId] };
+    });
+  };
+
   // --- Book & Gene Upgrade Actions ---
   const handleUpgradeTrait = (plantId: string, traitIdx: number) => {
     setState((prev) => {
@@ -2441,6 +2497,7 @@ export default function App() {
     { view: 'seed_market', label: 'Chợ F1', icon: <ShoppingBag className="w-4 h-4" /> },
     { view: 'exhibition', label: 'Hội chợ', icon: <Trophy className="w-4 h-4" /> },
     { view: 'sanctuary', label: 'Bảo tồn', icon: <ShieldCheck className="w-4 h-4" /> },
+    { view: 'battle', label: 'Chinh chiến', icon: <Swords className="w-4 h-4" /> },
     { view: 'guide', label: 'Sách chăm', icon: <Award className="w-4 h-4" /> },
     { view: 'puzzle', label: 'Giải đố', icon: <Puzzle className="w-4 h-4" /> },
     { view: 'help', label: 'Cài đặt', icon: <HelpCircle className="w-4 h-4" /> },
@@ -2717,6 +2774,7 @@ export default function App() {
           <BookView
             state={state}
             onUpgradeTrait={handleUpgradeTrait}
+            onUpgradeLevel={handleUpgradePlantLevel}
             onRecycleDup={handleRecycleDup}
             onQuickSow={handleQuickSowFromBook}
             onCraftShards={handleCraftShards}
@@ -2767,6 +2825,14 @@ export default function App() {
             state={state}
             onArchiveLegacy={handleArchiveLegacy}
             onCompleteRestoration={handleCompleteRestoration}
+            onNavigate={navigate}
+          />
+        )}
+
+        {view === 'battle' && (
+          <BattlePrepView
+            state={state}
+            onToggleDeck={handleToggleBattleDeck}
             onNavigate={navigate}
           />
         )}

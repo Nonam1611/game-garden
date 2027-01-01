@@ -53,13 +53,13 @@ export const HelpView: React.FC<HelpViewProps> = ({
             <strong className="text-[var(--ink)]">Trồng trên đất, sâu bệnh &amp; auto tưới thông minh:</strong> Gieo hạt trực tiếp xuống luống đất màu mỡ. Chế độ tự tưới tự động bật khi độ ẩm &lt;30% và ngừng tưới khi &gt;90%. Đón giun đất, chim sẻ, bọ rùa, ong mật, ếch xanh, cú mèo để tăng tốc lớn và khắc chế sâu bệnh, dịch bệnh.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Sách hướng dẫn &amp; trộn phân NPK:</strong> Mua 3 tập sách chăm cây ở Chợ quê để tra cứu lịch tưới, dự báo thời tiết 24h, công thức phân NPK của đủ 150 loài cây và bí kíp lai giống.
+            <strong className="text-[var(--ink)]">Sách hướng dẫn &amp; trộn phân NPK:</strong> Mua 3 tập sách chăm cây ở Chợ quê để tra cứu lịch tưới, dự báo thời tiết 24h, công thức phân NPK của đủ 300 loài cây và bí kíp lai giống.
           </li>
           <li>
             <strong className="text-[var(--ink)]">Thu hoạch &amp; bán ở Chợ quê:</strong> Cây chín thu hoạch được nông sản và tặng kèm vé quay. Chợ quê có 3 món giá cao (+35%) và 3 đơn hàng thương lái mỗi ngày.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Quay thẻ &amp; 8 đặc tính gen:</strong> Quay thẻ qua 6 cấp độ (Thường → Thần thoại). Thẻ trùng dùng nâng 4 gen trội và 4 gen lặn trong Sổ cây, giúp tăng tốc lớn, kháng bệnh, quang hợp mạnh và thu hoạch vàng.
+            <strong className="text-[var(--ink)]">Quay thẻ, Level 100 &amp; 8 đặc tính gen:</strong> Quay thẻ qua 7 cấp độ (Thường → Vĩnh Hằng). Nâng Level tối đa 100 để tăng giá bán, tốc độ lớn và lực chiến chuẩn bị cho chế độ Chinh chiến; thẻ trùng dùng nâng 8 gen trong Sổ cây.
           </li>
           <li>
             <strong className="text-[var(--ink)]">Lai giống &amp; 30 công thức ẩn:</strong> Ghép 2 loài cây trong Phòng di truyền để mở khóa giống hiếm và thừa hưởng gen từ bố mẹ (gen h tăng tỉ lệ di truyền và đột biến).

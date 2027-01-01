@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Award, Bug, CalendarDays, CheckCircle2, Droplets, Gift, HelpCircle, Sprout, Trophy } from 'lucide-react';
 import { ACHIEVEMENTS, getAchievementReward, getAchievementTarget } from '../game/achievements';
-import { QUIZ_QUESTIONS, RESOURCE_NAMES, WEEKLY_QUESTS } from '../game/data';
+import { CHECKIN_REWARDS, QUIZ_QUESTIONS, RESOURCE_NAMES, WEEKLY_QUESTS } from '../game/data';
 import type { AchievementDef, GameState, ResourceKey, WeeklyQuestDef } from '../game/types';
 import { ResourceIcon } from './Icons';
 
@@ -62,6 +62,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const qIndex = Math.abs(state.day) % QUIZ_QUESTIONS.length;
   const [question, options, answerIdx] = QUIZ_QUESTIONS[qIndex];
   const canCheckin = state.lastCheckinDay !== state.day;
+  const totalCheckins = state.stats?.totalCheckins || 0;
+  const cycleClaimedCount = canCheckin
+    ? totalCheckins % 30
+    : totalCheckins === 0
+      ? 0
+      : ((totalCheckins - 1) % 30) + 1;
+  const nextCheckinDay = canCheckin ? (totalCheckins % 30) + 1 : null;
 
   const readyWeeklyCount = WEEKLY_QUESTS.filter(
     (q) => !state.weekly.claimed?.[q.id] && (state.weekly[q.id] || 0) >= q.target
@@ -177,6 +184,78 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {/* DAILY TAB */}
       {tab === 'daily' && (
         <div className="space-y-6">
+          {/* Expanded 30-Day Check-In Reward Calendar */}
+          <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-4 sm:p-5 shadow-[0_3px_0_var(--line)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display font-bold text-lg text-[var(--ink)] flex items-center gap-2">
+                  <Gift className="w-5 h-5 text-amber-500" />
+                  Lịch điểm danh 30 ngày ({cycleClaimedCount}/30)
+                </h3>
+                <p className="text-xs text-[var(--mut)]">
+                  Quà tăng dần mỗi ngày · Mốc rương lớn vào ngày 7, 14, 21, 28 và Đại lễ ngày 30 (hết 30 ngày tự xoay vòng mới).
+                </p>
+              </div>
+              <button
+                onClick={onClaimCheckin}
+                disabled={!canCheckin}
+                className="btn-tactile px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold shadow-[0_3px_0_#b45309] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              >
+                {canCheckin ? `Nhận quà ngày ${nextCheckinDay}` : 'Hôm nay đã nhận'}
+              </button>
+            </div>
+
+            <div className="grid gap-2 grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-10">
+              {CHECKIN_REWARDS.map((item) => {
+                const claimed = item.day <= cycleClaimedCount;
+                const isToday = nextCheckinDay === item.day;
+                const entries = Object.entries(item.rewards) as Array<[ResourceKey, number]>;
+                return (
+                  <div
+                    key={item.day}
+                    className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 text-center transition-colors ${
+                      claimed
+                        ? 'bg-emerald-500/10 border-emerald-500/40 opacity-85'
+                        : isToday
+                          ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-400/50'
+                          : item.mythic
+                            ? 'bg-sky-500/12 border-sky-500/50'
+                            : item.milestone
+                              ? 'bg-purple-500/10 border-purple-500/40'
+                              : 'bg-[var(--paper-alt)] border-[var(--line)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[10px] font-extrabold tabular-nums ${isToday ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--mut)]'}`}>
+                        N{item.day}
+                      </span>
+                      {claimed && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[10px] font-bold text-[var(--ink)] tabular-nums">
+                      {entries.slice(0, item.milestone ? 4 : 3).map(([rk, qty]) => (
+                        <span key={rk} className="inline-flex items-center gap-0.5" title={`${qty} ${RESOURCE_NAMES[rk]}`}>
+                          <ResourceIcon type={rk} className="w-3 h-3" />
+                          {qty}
+                        </span>
+                      ))}
+                    </div>
+
+                    {item.label ? (
+                      <div className="text-[9px] font-bold truncate text-purple-700 dark:text-purple-300">
+                        {item.label}
+                      </div>
+                    ) : (
+                      <div className="text-[9px] text-[var(--mut)] truncate">
+                        {claimed ? 'Đã nhận' : isToday ? 'Hôm nay' : 'Quà ngày'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
