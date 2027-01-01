@@ -1,10 +1,15 @@
 import type {
   CareBookDef,
+  ExhibitionTheme,
   HelperDef,
   HelperKey,
   MaterialKey,
+  MutationDef,
+  MutationItemKey,
+  MutationKey,
   PlantDef,
   ResourceKey,
+  RestorationZoneDef,
   ShopItem,
   ThreatDef,
   ThreatKey,
@@ -20,7 +25,7 @@ export const TIERS: TierDef[] = [
     name: 'Thường',
     color: '#6e7681',
     bgSoft: 'rgba(110, 118, 129, 0.14)',
-    rate: 45,
+    rate: 48,
     basePrice: 16,
     sellBonusDrop: 5,
     recycleEssence: 3,
@@ -40,9 +45,9 @@ export const TIERS: TierDef[] = [
     name: 'Hiếm',
     color: '#2570c4',
     bgSoft: 'rgba(37, 112, 196, 0.14)',
-    rate: 17,
+    rate: 15.5,
     basePrice: 68,
-    sellBonusDrop: 16,
+    sellBonusDrop: 15,
     recycleEssence: 16,
   },
   {
@@ -50,9 +55,9 @@ export const TIERS: TierDef[] = [
     name: 'Sử thi',
     color: '#7e42c9',
     bgSoft: 'rgba(126, 66, 201, 0.14)',
-    rate: 7,
+    rate: 5.8,
     basePrice: 160,
-    sellBonusDrop: 28,
+    sellBonusDrop: 26,
     recycleEssence: 36,
   },
   {
@@ -60,9 +65,9 @@ export const TIERS: TierDef[] = [
     name: 'Huyền thoại',
     color: '#c98008',
     bgSoft: 'rgba(201, 128, 8, 0.16)',
-    rate: 2.5,
+    rate: 2.1,
     basePrice: 420,
-    sellBonusDrop: 50,
+    sellBonusDrop: 46,
     recycleEssence: 80,
   },
   {
@@ -70,10 +75,20 @@ export const TIERS: TierDef[] = [
     name: 'Thần thoại',
     color: '#d42a4b',
     bgSoft: 'rgba(212, 42, 75, 0.16)',
-    rate: 0.5,
+    rate: 0.45,
     basePrice: 1200,
-    sellBonusDrop: 90,
+    sellBonusDrop: 78,
     recycleEssence: 180,
+  },
+  {
+    index: 6,
+    name: 'Vĩnh Hằng',
+    color: '#0284c7',
+    bgSoft: 'rgba(56, 189, 248, 0.16)',
+    rate: 0.15,
+    basePrice: 2800,
+    sellBonusDrop: 100,
+    recycleEssence: 380,
   },
 ];
 
@@ -85,6 +100,7 @@ const TIER_DAY_BASE: Record<number, number> = {
   3: 23,
   4: 32,
   5: 44,
+  6: 58,
 };
 
 export const MATERIALS: Record<MaterialKey, { name: string; nutrient: string; short: string; color: string }> = {
@@ -105,6 +121,17 @@ export const RESOURCE_NAMES: Record<ResourceKey, string> = {
   co: 'cỏ vụn',
   xuong: 'bột xương',
   chuoi: 'vỏ chuối',
+  moon_dust: 'Bụi Trăng',
+  crystal_dew: 'Tinh Thể Sương',
+  ancient_compost: 'Phân Cổ Đại',
+  star_sap: 'Nhựa Sao',
+  chrono_shard: 'Cổ Thạch',
+  ether_dew: 'Sương Vĩnh Hằng',
+  mineral_dust: 'Phụ gia Khoáng',
+  chem_fast: 'Phân hoá học NPK+',
+  bio_shield: 'Phân vi sinh',
+  mineral_gold: 'Phân khoáng vi lượng',
+  organic_prime: 'Phân hữu cơ tinh chọn',
 };
 
 // Expanded 8 genetic traits (4 Gen trội + 4 Gen lặn)
@@ -185,12 +212,16 @@ export const TRAITS: TraitDef[] = [
 
 export const WEATHER_INFO: Record<
   WeatherKey,
-  { name: string; dryMult: number; desc: string }
+  { name: string; dryMult: number; rainGain: number; desc: string }
 > = {
-  nang: { name: 'Nắng đẹp', dryMult: 1, desc: 'Thời tiết lý tưởng cho cây quang hợp.' },
-  may: { name: 'Nhiều mây', dryMult: 0.7, desc: 'Đất bốc hơi chậm, đỡ tốn nước tưới.' },
-  mua: { name: 'Trời mưa', dryMult: 0, desc: 'Nước mưa tự làm ẩm đất mỗi giờ.' },
-  gat: { name: 'Nắng gắt', dryMult: 1.7, desc: 'Đất khô nhanh, hãy kiểm tra tưới nước.' },
+  nang: { name: 'Nắng đẹp', dryMult: 1, rainGain: 0, desc: 'Thời tiết lý tưởng cho cây ưa sáng quang hợp.' },
+  nang_nhe: { name: 'Nắng nhẹ', dryMult: 0.78, rainGain: 0, desc: 'Ánh nắng dịu ấm, phù hợp đa số rau màu và hoa.' },
+  may: { name: 'Nhiều mây', dryMult: 0.65, rainGain: 0, desc: 'Đất bốc hơi chậm, đỡ tốn nước tưới.' },
+  gio_mat: { name: 'Gió mát', dryMult: 0.85, rainGain: 0, desc: 'Thoáng khí giúp hạn chế nấm mốc và kích thích thụ phấn.' },
+  suong_mu: { name: 'Sương mù', dryMult: 0.35, rainGain: 1.5, desc: 'Sương đọng nhẹ trên lá, rất hợp hoa quý và giống Vĩnh Hằng.' },
+  mua_nhe: { name: 'Mưa nhẹ', dryMult: 0, rainGain: 2.4, desc: 'Mưa phùn tự bổ sung ẩm êm dịu, lý tưởng cho rau ăn lá.' },
+  mua: { name: 'Trời mưa', dryMult: 0, rainGain: 4, desc: 'Nước mưa tự làm ẩm đất nhanh mỗi giờ, dễ kích hoạt Pha lê.' },
+  gat: { name: 'Nắng gắt', dryMult: 1.65, rainGain: 0, desc: 'Đất khô nhanh, dễ kích thích đột biến Cổ đại hoặc hại cây ưa ẩm.' },
 };
 
 // Base 20 plants
@@ -365,16 +396,149 @@ kiwivang|Kiwi vàng|🥝|4|tree|#e3b82b
 samngoclinh|Sâm ngọc linh|🌿|4|carot|#ee7b22>#b84f2b
 cothuanhsang|Cổ thụ ánh sáng|✨|5|tree|*#ffd966
 thanhoatinhtu|Thần hoa tinh tú|🌟|5|lan|#7fd8ff
-longnhanphuong|Long nhãn phượng|🐉|5|long|#ff7b24`;
+longnhanphuong|Long nhãn phượng|🐉|5|long|#ff7b24
+ngai_cuu|Ngải cứu|🌿|0|xalach|#a6d46a>#4b7a4a,#7fbd4c>#365e36
+la_lot|Lá lốt|🍃|0|raumuong|#8fd14f>#2d6338,#7cb35c>#1f4c29
+rau_ma|Rau má|🍀|0|xalach|#a6d46a>#69c255,#7fbd4c>#4c9c3d
+cai_thao|Cải thảo|🥬|0|bapcai|#a8d58a>#e4f0c4,#4f8f6a>#6ea86a
+bap_cai_tim|Bắp cải tím|🟣|0|bapcai|#a8d58a>#8f45a8,#6fa862>#63297a
+dau_nanh|Đậu nành|🫛|0|dauque|#5fae33>#8db84a
+dau_xanh|Đậu xanh|🫛|0|dauque|#5fae33>#58ad45
+dau_den|Đậu đen|🫘|0|dauque|#5fae33>#3b3240
+dau_do|Đậu đỏ|🫘|0|dauque|#5fae33>#b03a48
+khoai_mon|Khoai môn|🥔|0|khoaitay|#d9ae6a>#9c8a9e
+cu_mai|Củ mài|🥔|0|khoaitay|#d9ae6a>#e2cfb0
+cu_dau|Củ đậu|⚪|0|cucai|#d6294f>#e8dfc8
+ca_phung|Cà pháo tím|🍆|0|catim|#5b2a78>#8852a8
+ot_hiem|Ớt hiểm|🌶️|0|ot|#d62f22>#b81d13
+ot_chuong_do|Ớt chuông đỏ|🫑|0|ot|#d62f22>#e63946
+ot_chuong_xanh|Ớt chuông xanh|🫑|0|ot|#d62f22>#4c9a3d
+hanh_baro|Hành ba rô|🧅|0|hanh|#eef3d8>#c2d9a8
+kieu_trang|Củ kiệu|🧄|0|hanh|#eef3d8>#f2ece1
+ngo_ri|Ngò rí tây|🌿|0|carot|#ee7b22>#6ea848
+hung_chanh|Húng chanh|🍃|1|xalach|#a6d46a>#72a868
+la_dua|Lá dứa thơm|🌿|1|hanh|#eef3d8>#64b848
+xa_den|Xạ đen|🌿|1|raumuong|#8fd14f>#476b4c
+hoa_hiep|Hoa đồng tiền hồng|🌸|1|cuc|#fff>#f472b6,#f4c20d>#f59e0b
+cuc_tim|Cúc tím|🌼|1|cuc|#fff>#a855f7,#f4c20d>#eab308
+cuc_xanh|Cúc xanh ngọc|🌼|1|cuc|#fff>#38bdf8,#f4c20d>#0ea5e9
+huongduong_lun|Hướng dương lùn|🌻|1|huongduong|#f7b500>#f59e0b,#ffd02e>#fde047
+huongduong_kem|Hướng dương kem|🌼|1|huongduong|#f7b500>#f5e8c7,#ffd02e>#fff8e7
+bi_do_ho_lo|Bí hồ lô|🎃|1|bido|#e87b1e>#d98a3b,#a9550f>#9c5a1f
+bi_ngoi_vang|Bí ngòi vàng|🥒|1|dualeo|#2e6b2f>#e6b822
+dua_chuot_nhat|Dưa chuột Nhật|🥒|1|dualeo|#2e6b2f>#356b38
+bau_ho_lo|Bầu hồ lô|🍈|1|dualeo|#2e6b2f>#8fbf6a
+muop_nhat|Mướp Nhật|🥒|1|dualeo|#2e6b2f>#6ca846
+dau_bap_do|Đậu bắp đỏ|🫛|1|dauque|#5fae33>#a63446
+ca_chua_soc|Cà chua sọc|🍅|1|cachua|#d9382b>#c85a32
+ca_chua_tim|Cà chua tím|🍅|1|cachua|#d9382b>#6b3a78
+ca_rot_tim|Cà rốt tím|🥕|1|carot|#ee7b22>#7d3a8a
+ca_rot_vang|Cà rốt vàng|🥕|1|carot|#ee7b22>#e6b82e
+tulip_cam|Tulip cam|🌷|1|tulip|#e5484d>#f97316,#f5b301>#fb923c
+hoa_giay|Hoa giấy|🌺|1|hoahong|#c4163f>#ec4899,#ff8aa5>#fbcfe8
+hoa_muoi_gio|Hoa mười giờ|🌸|1|cuc|#fff>#fb7185,#f4c20d>#facc15
+cuc_la_nham|Cúc lá nhám|🌼|1|cuc|#fff>#fb923c,#f4c20d>#ea580c
+atiso_xanh|Atiso xanh|🟢|2|bapcai|#a8d58a>#5b8a62,#6fa862>#3f6b47
+dautay_hong|Dâu tây hồng|🍓|2|dautay|#d92d3a>#f472b6,#ffe48a>#fbcfe8
+dau_tay_vang|Dâu tây vàng|🍓|2|dautay|#d92d3a>#eab308,#ffe48a>#fef08a
+xoai_cat|Xoài cát|🥭|2|tree|#e8b824
+xoai_tim|Xoài tím Úc|🥭|2|tree|#9e3a6e
+man_hau|Mận hậu|🍎|2|tree|#9c2444
+dao_sa_pa|Đào Sa Pa|🍑|2|tree|#f49c8f
+le_trang|Lê đường|🍐|2|tree|#c4d97a
+hong_xiem|Hồng xiêm|🟤|2|tree|#9c6e44
+sau_do|Sầu đỏ|🍈|2|tree|#b84a32
+chom_vang|Chôm vàng|🟡|2|tree|#e6b824
+thanh_tra|Thanh trà|🍊|2|tree|#e8941e
+hoa_sung_tim|Hoa súng tím|🪷|2|lotus|#8b5cf6
+hoa_sung_xanh|Hoa súng xanh|🪷|2|lotus|#38bdf8
+lan_kiem|Lan kiếm|🌿|2|lan|#65a30d
+lan_denro|Lan Dendro|🌺|2|lan|#d946ef
+hoa_tra_do|Hoa trà đỏ|🌹|2|hoahong|#c4163f>#dc2626,#ff8aa5>#fca5a5
+hoa_tra_trang|Hoa trà trắng|🤍|2|hoahong|#c4163f>#f8fafc,#ff8aa5>#e2e8f0
+mac_ca|Mắc ca|🌰|2|tree|#7d6b4a
+chanh_vang|Chanh vàng Mỹ|🍋|2|tree|#facc15
+chanh_xanh_ngoc|Chanh ngón tay|🍋|2|tree|#4ade80
+dua_mat|Dứa mật|🍍|2|dua|#facc15
+vai_khong_hat|Vải không hạt|🍒|3|tree|#e11d48
+nhan_tim|Nhãn tím|🟣|3|tree|#6d28d9
+mang_cut_hoang|Măng cụt hoàng gia|🟣|3|tree|#4c1d95
+bo_hass|Bơ Hass|🥑|3|tree|#365314
+luu_ruby|Lựu Ruby|🍎|3|tree|#9f1239
+taodo_han|Táo đỏ Hàn Quốc|🍎|3|tree|#b91c1c
+nho_xanh|Nho mẫu đơn|🍇|3|dautay|#d92d3a>#84cc16,#ffe48a>#ecfccb
+nho_den|Nho đen móng tay|🍇|3|dautay|#d92d3a>#312e81,#ffe48a>#c7d2fe
+lan_hoang_thao|Lan hoàng thảo|🌸|3|lan|#f472b6
+lan_hai_kim|Lan hài kim|🌺|3|lan|#f59e0b
+sen_hong_kep|Sen hồng kép|🪷|3|lotus|#f43f5e
+hong_leo_co|Hồng leo cổ|🌹|3|hoahong|#c4163f>#be123c,#ff8aa5>#fda4af
+hoa_mau_don_tim|Mẫu đơn tím|🌺|3|hoahong|#c4163f>#9333ea,#ff8aa5>#d8b4fe
+hoa_thien_dieu|Thiên điểu|🦜|3|lan|#f97316
+hoa_ly_vang|Hoa ly vàng|🌼|3|tulip|#e5484d>#eab308,#f5b301>#fef08a
+trai_saurieng_musang|Sầu riêng Musang|🍈|4|tree|#b8a822
+nho_ruby_roman|Nho Ruby Roman|🍇|4|dautay|#d92d3a>#be123c,#ffe48a>#fecdd3
+lan_hac_vy|Lan hạc vỹ tuyết|🌸|4|lan|#e0f2fe
+sen_tim_hoang|Sen tím hoàng cung|🪷|4|lotus|#7c3aed
+anh_dao_dem|Anh đào đêm|🌌|4|tree|*#c084fc
+hong_nhat_thuc|Hồng nhật thực|🌑|4|hoahong|#c4163f>#3b0764,#ff8aa5>#a855f7
+dragon_xanh|Thanh long xanh|🐉|4|long|#0ea5e9
+long_phuong_hoa|Long phượng hoa|🔥|5|lan|#f97316
+thien_lien_vang|Thiên liên hoàng kim|👑|5|lotus|#fbbf24
+anh_dao_bang|Anh đào băng tinh|❄️|5|tree|*#bae6fd
+ngoc_thao_tien|Ngọc thảo tiên|💎|5|huongduong|#f7b500>#06b6d4,#ffd02e>#cffafe
+bach_ho_lan|Bạch hổ lan|🤍|5|lan|#e2e8f0
+vh_ngoc_luc_bao|Cây Thế Giới Ngọc|💎|6|tree|*#7dd3fc
+vh_thien_ha_sen|Thiên Hà Liên Hoa|💠|6|lotus|#bae6fd
+vh_bach_kim_hong|Bạch Kim Hồng Đế|👑|6|hoahong|#c4163f>#e0f2fe,#c81e4a>#bae6fd,#ff8aa5>#38bdf8
+vh_cuc_quang_lan|Cực Quang Thiên Lan|🌌|6|lan|#7dd3fc
+vh_thai_co_dao|Thái Cổ Băng Đào|❄️|6|tree|*#e0f2fe
+vh_tinh_van_hd|Tinh Vân Hướng Dương|🌟|6|huongduong|#f7b500>#38bdf8,#ffd02e>#e0f2fe,#5a3718>#1e3a8a
+vh_thuy_tinh_dau|Thủy Tinh Tiên Dâu|🫧|6|dautay|#d92d3a>#7dd3fc,#ffe48a>#e0f2fe
+vh_tu_linh_tulip|Tứ Linh Pha Lê Tulip|✨|6|tulip|#e5484d>#bae6fd,#f5b301>#7dd3fc,#c453b8>#38bdf8
+vh_vu_tru_long|Vũ Trụ Long Hoa|🐉|6|long|#38bdf8
+vh_vinh_hang_thao|Vĩnh Hằng Thần Thảo|♾️|6|spike|#38bdf8`;
+
+const ARCHETYPE_WEATHERS: Record<string, { pref: WeatherKey[]; harsh: WeatherKey[] }> = {
+  raumuong: { pref: ['mua_nhe', 'mua', 'may'], harsh: ['gat'] },
+  xalach: { pref: ['nang_nhe', 'may', 'mua_nhe'], harsh: ['gat'] },
+  bapcai: { pref: ['may', 'gio_mat', 'mua_nhe'], harsh: ['gat'] },
+  hanh: { pref: ['nang_nhe', 'gio_mat', 'may'], harsh: ['mua'] },
+  dauque: { pref: ['nang_nhe', 'nang', 'gio_mat'], harsh: ['mua'] },
+  carot: { pref: ['gio_mat', 'may', 'nang_nhe'], harsh: ['mua'] },
+  khoaitay: { pref: ['may', 'gio_mat', 'nang_nhe'], harsh: ['mua'] },
+  cucai: { pref: ['nang_nhe', 'gio_mat', 'mua_nhe'], harsh: ['gat'] },
+  cachua: { pref: ['nang', 'nang_nhe'], harsh: ['mua'] },
+  ot: { pref: ['nang', 'gat', 'nang_nhe'], harsh: ['mua', 'suong_mu'] },
+  catim: { pref: ['nang', 'nang_nhe', 'gio_mat'], harsh: ['suong_mu'] },
+  dualeo: { pref: ['nang_nhe', 'mua_nhe', 'may'], harsh: ['gat'] },
+  bido: { pref: ['nang', 'nang_nhe', 'gio_mat'], harsh: ['mua'] },
+  duahau: { pref: ['nang', 'gat'], harsh: ['mua', 'suong_mu'] },
+  bap: { pref: ['nang', 'gio_mat', 'nang_nhe'], harsh: ['suong_mu'] },
+  dautay: { pref: ['suong_mu', 'gio_mat', 'nang_nhe'], harsh: ['gat'] },
+  huongduong: { pref: ['nang', 'nang_nhe'], harsh: ['mua', 'suong_mu'] },
+  cuc: { pref: ['nang_nhe', 'gio_mat', 'nang'], harsh: ['mua'] },
+  tulip: { pref: ['suong_mu', 'gio_mat', 'may'], harsh: ['gat'] },
+  hoahong: { pref: ['nang_nhe', 'gio_mat', 'suong_mu'], harsh: ['gat', 'mua'] },
+  tree: { pref: ['nang', 'nang_nhe', 'gio_mat'], harsh: ['mua'] },
+  spike: { pref: ['nang', 'gat', 'gio_mat'], harsh: ['mua'] },
+  lotus: { pref: ['mua', 'mua_nhe', 'suong_mu'], harsh: ['gat'] },
+  dua: { pref: ['nang', 'gat', 'gio_mat'], harsh: ['suong_mu'] },
+  chuoi: { pref: ['mua_nhe', 'nang_nhe', 'mua'], harsh: ['gat'] },
+  long: { pref: ['nang', 'gat'], harsh: ['mua', 'suong_mu'] },
+  lan: { pref: ['suong_mu', 'may', 'mua_nhe'], harsh: ['gat'] },
+};
 
 const builtPlants: Record<string, PlantDef> = {};
 
 Object.entries(BASE_PLANTS).forEach(([id, info]) => {
   const tier = BASE_TIERS[id] ?? 0;
+  const wCfg = ARCHETYPE_WEATHERS[id] || { pref: ['nang_nhe', 'nang'], harsh: ['gat'] };
   builtPlants[id] = {
     id,
     ...info,
     tier,
+    preferredWeathers: wCfg.pref,
+    harshWeathers: wCfg.harsh,
   };
 });
 
@@ -392,6 +556,10 @@ EXTRA_ROWS.split('\n').forEach((row, idx) => {
 
   // Clearly longer growth duration for higher tiers (plus mild species variance)
   const days = TIER_DAY_BASE[tier] + (idx % 4);
+  const wCfg =
+    tier === 6
+      ? { pref: ['suong_mu', 'gio_mat', 'nang_nhe'] as WeatherKey[], harsh: ['gat'] as WeatherKey[] }
+      : ARCHETYPE_WEATHERS[archetype] || { pref: ['nang_nhe', 'may'] as WeatherKey[], harsh: ['gat'] as WeatherKey[] };
   builtPlants[id] = {
     id,
     n,
@@ -400,7 +568,13 @@ EXTRA_ROWS.split('\n').forEach((row, idx) => {
     days,
     water: base ? base.water : archInfo[0],
     mix: base ? { ...base.mix } : { co: 1, xuong: 1, chuoi: 2 },
-    tip: base ? `Giống đặc biệt, chăm tương tự ${base.n.toLowerCase()}.` : archInfo[1],
+    tip: tier === 6
+      ? `Giống Vĩnh Hằng thượng phẩm, rất hợp sương mù và gió mát.`
+      : base
+        ? `Giống đặc biệt, chăm tương tự ${base.n.toLowerCase()}.`
+        : archInfo[1],
+    preferredWeathers: wCfg.pref,
+    harshWeathers: wCfg.harsh,
     variantOf: archetype,
     variantColor: colorSpec,
     variantSwaps: swaps,
@@ -437,21 +611,21 @@ export const CARE_BOOKS: CareBookDef[] = [
     title: 'Cẩm nang Tưới nước & Thời tiết',
     subtitle: 'Tập 1 · Khoa học độ ẩm',
     price: 45,
-    desc: 'Mở khóa bảng nhu cầu nước của cả 150 loài cây và dự báo thời tiết 24 giờ tới ngay trong sách.',
+    desc: 'Mở khóa bảng nhu cầu nước & khí hậu thích hợp của cả 250 loài cây cùng dự báo 8 trạng thái thời tiết.',
   },
   {
     id: 'npk_compost',
     title: 'Bí kíp Phối & Ủ phân NPK',
-    subtitle: 'Tập 2 · Dinh dưỡng hữu cơ',
+    subtitle: 'Tập 2 · Dinh dưỡng đa hệ',
     price: 65,
-    desc: 'Mở khóa tra cứu công thức NPK chuẩn cho toàn bộ 150 loài cây và mẹo ủ phân nhanh đạt hiệu quả cao.',
+    desc: 'Mở khóa công thức NPK chuẩn cho toàn bộ 250 loài cây cùng mẹo phối phân hoá học, vi sinh và khoáng.',
   },
   {
     id: 'genetics_breed',
     title: 'Sổ tay Di truyền & Lai tạo',
     subtitle: 'Tập 3 · Học thuyết Mendel',
     price: 95,
-    desc: 'Giải thích chuyên sâu 8 đặc tính gen trội/gen lặn và hé lộ gợi ý chi tiết của toàn bộ 30 công thức lai giống.',
+    desc: 'Giải thích chuyên sâu 8 đặc tính gen trội/lặn, quy tắc Đột phá 3 lần → Tiến hoá 5 sao và 30 công thức lai.',
   },
 ];
 
@@ -570,7 +744,18 @@ export const HELPERS: Record<HelperKey, HelperDef> = {
     growthBonusPct: 10,
     moistSavePct: 0,
     counters: ['dao_on'],
-    desc: 'Thụ phấn giúp toàn bộ luống đất lớn nhanh hơn rõ rệt.',
+    desc: 'Thụ phấn giúp toàn bộ luống đất lớn nhanh và tăng tỷ lệ lai thành công.',
+  },
+  buom_phan: {
+    id: 'buom_phan',
+    name: 'Bướm phấn',
+    role: 'Đột biến & Thụ phấn',
+    costCoin: 75,
+    maxCount: 4,
+    growthBonusPct: 6,
+    moistSavePct: 0,
+    counters: ['bo_tri', 'sau_la'],
+    desc: 'Chao lượn quanh hoa, tăng tỷ lệ thụ phấn và kích hoạt đột biến hiếm khi lai tạo.',
   },
   ech_xanh: {
     id: 'ech_xanh',
@@ -614,7 +799,13 @@ export const SHOP_ITEMS: ShopItem[] = [
   { id: 'tk_to_coin', category: 'exchange', name: 'Đổi 1 Vé lấy 65 xu', desc: 'Cần xu gấp để mua sách chăm cây hoặc mở ô đất.', cost: { tk: 1 }, gain: { coin: 65 } },
   { id: 'ess_to_tk', category: 'exchange', name: 'Đổi 30 Tinh chất → 2 Vé', desc: 'Tinh chất thu được khi tách thẻ dư hoặc hoàn thành đơn chợ.', cost: { essence: 30 }, gain: { tk: 2 } },
   { id: 'box_good_rare', category: 'exchange', name: 'Hộp hạt giống Hiếm', desc: 'Mở ngay 1 thẻ cây từ cấp Tốt đến Sử thi (ưu tiên thẻ mới!).', cost: { essence: 50 }, gain: {}, mysteryBox: 'good_rare' },
-  { id: 'box_epic_plus', category: 'exchange', name: 'Hộp hạt giống Huyền bí', desc: 'Chắc chắn nhận 1 thẻ từ Sử thi đến Thần thoại!', cost: { essence: 140 }, gain: {}, mysteryBox: 'epic_plus' },
+  { id: 'box_epic_plus', category: 'exchange', name: 'Hộp hạt giống Huyền bí', desc: 'Chắc chắn nhận 1 thẻ từ Sử thi đến Vĩnh Hằng!', cost: { essence: 150 }, gain: {}, mysteryBox: 'epic_plus' },
+  { id: 'mineral_dust_buy', category: 'materials', name: '2 Phụ gia Khoáng', desc: 'Nguyên liệu quan trọng để chế tạo phân hoá học, vi sinh và khoáng.', cost: { coin: 48 }, gain: { mineral_dust: 2 } },
+  { id: 'star_sap_ex', category: 'exchange', name: 'Đổi 45 Tinh chất → Nhựa Sao', desc: 'Dùng cho Đột phá bậc 1–3 và Tiến hoá 1★–3★.', cost: { essence: 45 }, gain: { star_sap: 1 } },
+  { id: 'chrono_shard_ex', category: 'exchange', name: 'Đổi 90 Tinh chất → Cổ Thạch', desc: 'Dùng cho Đột phá bậc 2–3 và Tiến hoá cấp cao.', cost: { essence: 90 }, gain: { chrono_shard: 1 } },
+  { id: 'moon_dust_buy', category: 'mutation', name: 'Bụi Trăng (Đột biến Phát sáng)', desc: 'Kích hoạt biến thể Phát sáng rực rỡ khi thụ phấn trong Phòng di truyền.', cost: { coin: 120, essence: 15 }, gain: { moon_dust: 1 } },
+  { id: 'crystal_dew_buy', category: 'mutation', name: 'Tinh Thể Sương (Đột biến Pha lê)', desc: 'Mô phỏng khí hậu mưa bão lạnh giá, tăng mạnh tỷ lệ biến thể Pha lê.', cost: { coin: 150, essence: 22 }, gain: { crystal_dew: 1 } },
+  { id: 'ancient_compost_buy', category: 'mutation', name: 'Phân Cổ Đại (Đột biến Cổ đại)', desc: 'Đánh thức đoạn gen tiền sử, mở khóa biến thể Cổ đại quý hiếm.', cost: { coin: 190, essence: 30 }, gain: { ancient_compost: 1 } },
 ];
 
 // 30 Expanded Crossbreeding Recipes!
@@ -660,14 +851,17 @@ export const BREED_RECIPES: BreedRecipe[] = [
 ];
 
 export const WEEKLY_QUESTS: WeeklyQuestDef[] = [
-  { id: 'harvest', title: 'Thu hoạch 10 cây chín', target: 10, reward: { tk: 2, coin: 80, essence: 25 } },
-  { id: 'water', title: 'Tưới nước 20 lần', target: 20, reward: { water: 15, coin: 45, universal: 1 } },
-  { id: 'roll', title: 'Quay 15 thẻ hạt giống', target: 15, reward: { tk: 3, essence: 35 } },
-  { id: 'sell', title: 'Bán 12 nông sản ở Chợ', target: 12, reward: { coin: 120, boost: 1 } },
-  { id: 'breed', title: 'Thực hiện 3 lần lai giống', target: 3, reward: { tk: 2, essence: 40, universal: 1 } },
-  { id: 'mix', title: 'Ủ 4 mẻ phân NPK', target: 4, reward: { co: 5, xuong: 5, chuoi: 5, boost: 1 } },
-  { id: 'upgrade', title: 'Nâng 3 cấp gen di truyền', target: 3, reward: { tk: 2, essence: 30 } },
-  { id: 'orders', title: 'Giao 5 đơn hàng thương lái', target: 5, reward: { tk: 3, coin: 150, water: 10 } },
+  { id: 'harvest', title: 'Thu hoạch 12 cây chín', target: 12, reward: { tk: 2, coin: 85, star_sap: 1 } },
+  { id: 'water', title: 'Tưới nước 24 lần', target: 24, reward: { water: 16, coin: 50, universal: 1 } },
+  { id: 'roll', title: 'Quay 15 thẻ hạt giống', target: 15, reward: { tk: 3, essence: 40 } },
+  { id: 'sell', title: 'Bán 12 nông sản ở Chợ', target: 12, reward: { coin: 130, boost: 1, mineral_dust: 2 } },
+  { id: 'breed', title: 'Thực hiện 3 lần lai giống', target: 3, reward: { tk: 2, essence: 45, star_sap: 1 } },
+  { id: 'mix', title: 'Ủ 4 mẻ phân đa hệ', target: 4, reward: { co: 5, xuong: 5, chuoi: 5, mineral_dust: 2 } },
+  { id: 'upgrade', title: 'Nâng 4 cấp gen di truyền', target: 4, reward: { tk: 2, essence: 35, chrono_shard: 1 } },
+  { id: 'orders', title: 'Giao 5 đơn hàng thương lái', target: 5, reward: { tk: 3, coin: 160, star_sap: 1 } },
+  { id: 'shards', title: 'Ghép 2 thẻ từ mảnh quay', target: 2, reward: { tk: 3, essence: 50, chrono_shard: 1 } },
+  { id: 'specialFert', title: 'Bón 3 lần phân chuyên dụng', target: 3, reward: { coin: 100, bio_shield: 1, mineral_gold: 1 } },
+  { id: 'breakthrough', title: 'Thực hiện 1 Đột phá / Tiến hoá', target: 1, reward: { tk: 4, ether_dew: 1, essence: 80 } },
 ];
 
 export const NPC_NAMES = [
@@ -679,6 +873,371 @@ export const NPC_NAMES = [
   'Chị Lan Trà Thảo Mộc',
 ];
 
-export const PLOT_UNLOCK_COSTS = [0, 0, 0, 30, 55, 85, 130, 190, 270];
-export const MAX_PLOTS = 9;
+export const PLOT_UNLOCK_COSTS = [0, 0, 0, 30, 55, 85, 130, 190, 270, 380, 520, 700];
+export const MAX_PLOTS = 12;
 export const BREED_COST = { coin: 35, water: 2 };
+
+export const SHARDS_PER_CARD = 4;
+export const GACHA_SHARD_DROP_CHANCE = 25; // % per pull
+export const MAX_GENE_TOTAL = 40;
+export const MAX_BREAKTHROUGH = 3;
+export const MAX_EVOLUTION = 5;
+
+export const SPECIAL_MAT_KEYS: import('./types').SpecialMaterialKey[] = [
+  'star_sap',
+  'chrono_shard',
+  'ether_dew',
+  'mineral_dust',
+];
+
+export const SPECIAL_MATS: Record<
+  import('./types').SpecialMaterialKey,
+  { name: string; color: string; desc: string }
+> = {
+  star_sap: {
+    name: 'Nhựa Sao',
+    color: '#d97706',
+    desc: 'Tinh nhựa lấp lánh rớt khi hái cây, làm nhiệm vụ hoặc giao đơn chợ. Dùng để Đột phá và Tiến hoá.',
+  },
+  chrono_shard: {
+    name: 'Cổ Thạch',
+    color: '#6366f1',
+    desc: 'Mảnh khoáng cổ xưa thu từ cây Hiếm+, nhiệm vụ tuần và chợ quê. Cần cho Đột phá cao & Tiến hoá.',
+  },
+  ether_dew: {
+    name: 'Sương Vĩnh Hằng',
+    color: '#0284c7',
+    desc: 'Giọt sương bạch kim quý giá dùng để Tiến hoá 3★–5★ và nâng tầm giống cây đỉnh cao.',
+  },
+  mineral_dust: {
+    name: 'Phụ gia Khoáng',
+    color: '#0d9488',
+    desc: 'Bột vi lượng tự nhiên dùng trong Xưởng ủ để chế tạo phân hoá học, vi sinh và khoáng.',
+  },
+};
+
+export const FERTILIZER_KEYS: import('./types').FertilizerKey[] = [
+  'chem_fast',
+  'bio_shield',
+  'mineral_gold',
+  'organic_prime',
+];
+
+export const FERTILIZERS: Record<
+  import('./types').FertilizerKey,
+  import('./types').FertilizerDef
+> = {
+  chem_fast: {
+    id: 'chem_fast',
+    name: 'Phân hoá học NPK+',
+    category: 'Hoá học',
+    color: '#0284c7',
+    fermentHours: 4,
+    growthDays: 2.6,
+    healthGain: 0.2,
+    moistBonus: -8,
+    dropBonusPct: 8,
+    cost: { co: 2, xuong: 1, mineral_dust: 1, coin: 16 },
+    desc: 'Ủ siêu tốc (4h), thúc lớn vọt +2.6 ngày nhưng làm đất giảm nhẹ 8% ẩm.',
+  },
+  bio_shield: {
+    id: 'bio_shield',
+    name: 'Phân vi sinh',
+    category: 'Sinh học',
+    color: '#16a34a',
+    fermentHours: 8,
+    growthDays: 1.4,
+    healthGain: 2,
+    moistBonus: 18,
+    cureThreat: true,
+    dropBonusPct: 20,
+    cost: { co: 2, chuoi: 2, mineral_dust: 1, coin: 14 },
+    desc: 'Diệt sạch sâu bệnh, hồi +2 sức khoẻ, giữ ẩm +18% và tăng 20% rớt nguyên liệu Đột phá.',
+  },
+  mineral_gold: {
+    id: 'mineral_gold',
+    name: 'Phân khoáng vi lượng',
+    category: 'Khoáng vi lượng',
+    color: '#d97706',
+    fermentHours: 10,
+    growthDays: 1.8,
+    healthGain: 1.1,
+    moistBonus: 6,
+    dropBonusPct: 35,
+    cost: { xuong: 2, chuoi: 1, mineral_dust: 2, coin: 22 },
+    desc: 'Bổ sung khoáng quý: tăng +1.8 ngày sinh trưởng và +35% cơ hội rớt Nhựa Sao / Cổ Thạch.',
+  },
+  organic_prime: {
+    id: 'organic_prime',
+    name: 'Phân hữu cơ tinh chọn',
+    category: 'Hữu cơ đặc biệt',
+    color: '#65a30d',
+    fermentHours: 6,
+    growthDays: 2.1,
+    healthGain: 1.5,
+    moistBonus: 15,
+    cureThreat: true,
+    dropBonusPct: 18,
+    cost: { co: 2, xuong: 2, chuoi: 2, coin: 24 },
+    desc: 'Cân bằng hoàn hảo cả N-P-K: +2.1 ngày lớn, hồi sức khoẻ, trị bệnh và giữ ẩm lâu.',
+  },
+};
+
+export const SPECIAL_TRAITS: import('./types').SpecialTraitDef[] = [
+  {
+    id: 'solar_core',
+    name: 'Quang Năng Vĩnh Cửu',
+    short: 'Quang năng',
+    color: '#d97706',
+    desc: 'Tăng mạnh tốc độ quang hợp bất chấp nắng nhẹ hay nhiều mây.',
+    growthPct: 18,
+    sellPct: 8,
+    moistSavePct: 6,
+    dropPct: 6,
+    healthResistPct: 8,
+  },
+  {
+    id: 'dew_pulse',
+    name: 'Sương Mai Hồi Phục',
+    short: 'Hồi ẩm',
+    color: '#0284c7',
+    desc: 'Tự giữ ẩm rễ bền bỉ và làm chậm hao hụt sức khoẻ khi trời khắc nghiệt.',
+    growthPct: 8,
+    sellPct: 10,
+    moistSavePct: 22,
+    dropPct: 8,
+    healthResistPct: 16,
+  },
+  {
+    id: 'golden_vein',
+    name: 'Lộc Vàng Nhân Đôi',
+    short: 'Lộc vàng',
+    color: '#ca8a04',
+    desc: 'Kết tinh dưỡng chất quý, tăng giá bán nông sản và cơ hội rớt Nhựa Sao.',
+    growthPct: 6,
+    sellPct: 28,
+    moistSavePct: 5,
+    dropPct: 18,
+    healthResistPct: 6,
+  },
+  {
+    id: 'iron_root',
+    name: 'Rễ Sắt Bất Hoại',
+    short: 'Rễ sắt',
+    color: '#059669',
+    desc: 'Bộ rễ siêu khoẻ giúp chống sâu bệnh, úng nước và rút ngắn chu kỳ chín.',
+    growthPct: 12,
+    sellPct: 12,
+    moistSavePct: 14,
+    dropPct: 10,
+    healthResistPct: 24,
+  },
+  {
+    id: 'star_bloom',
+    name: 'Hoa Tinh Tú',
+    short: 'Tinh tú',
+    color: '#7c3aed',
+    desc: 'Tăng mạnh khả năng rớt Cổ Thạch, Sương Vĩnh Hằng và giá trị đấu giá.',
+    growthPct: 10,
+    sellPct: 20,
+    moistSavePct: 8,
+    dropPct: 24,
+    healthResistPct: 10,
+  },
+  {
+    id: 'chrono_sap',
+    name: 'Dòng Nhựa Thời Gian',
+    short: 'Tăng tốc',
+    color: '#0d9488',
+    desc: 'Đẩy nhanh tiến trình sinh trưởng mỗi giờ và tăng đều mọi chỉ số.',
+    growthPct: 22,
+    sellPct: 10,
+    moistSavePct: 8,
+    dropPct: 10,
+    healthResistPct: 10,
+  },
+];
+
+export const BREAKTHROUGH_COSTS: Array<Partial<Record<ResourceKey, number>>> = [
+  { star_sap: 2, essence: 60, coin: 120 },
+  { star_sap: 3, chrono_shard: 2, essence: 110, coin: 220 },
+  { star_sap: 4, chrono_shard: 3, ether_dew: 1, essence: 180, coin: 360 },
+];
+
+export const EVOLUTION_COSTS: Array<Partial<Record<ResourceKey, number>>> = [
+  { star_sap: 3, chrono_shard: 2, essence: 150, coin: 280 },
+  { star_sap: 4, chrono_shard: 3, essence: 210, coin: 420 },
+  { star_sap: 5, chrono_shard: 4, ether_dew: 1, essence: 290, coin: 600 },
+  { star_sap: 6, chrono_shard: 5, ether_dew: 2, essence: 390, coin: 820 },
+  { star_sap: 8, chrono_shard: 6, ether_dew: 3, essence: 520, coin: 1100 },
+];
+
+// --- Mutations & Environmental Genetics ---
+export const MUTATION_KEYS: MutationKey[] = ['none', 'luminous', 'crystal', 'ancient'];
+export const MUTATION_ITEM_KEYS: MutationItemKey[] = ['moon_dust', 'crystal_dew', 'ancient_compost'];
+
+export const MUTATIONS: Record<MutationKey, MutationDef> = {
+  none: {
+    id: 'none',
+    name: 'Nguyên bản',
+    short: 'Gốc',
+    envLabel: 'Thông thường',
+    color: '#6b7280',
+    priceMult: 1,
+    exhibitionBonus: 0,
+    desc: 'Giống thuần tự nhiên chưa có biến dị ngoại cảnh.',
+  },
+  luminous: {
+    id: 'luminous',
+    name: 'Phát sáng',
+    short: 'Ánh trăng',
+    triggerItem: 'moon_dust',
+    envLabel: 'Đêm trăng tròn hoặc Bụi Trăng',
+    color: '#0d9488',
+    priceMult: 1.65,
+    exhibitionBonus: 26,
+    desc: 'Tán lá phát ánh huỳnh quang xanh ngọc dịu mắt vào ban đêm.',
+  },
+  crystal: {
+    id: 'crystal',
+    name: 'Pha lê',
+    short: 'Tinh thể',
+    triggerItem: 'crystal_dew',
+    envLabel: 'Trời mưa bão hoặc Tinh Thể Sương',
+    color: '#0284c7',
+    priceMult: 2.1,
+    exhibitionBonus: 36,
+    desc: 'Gân lá trong suốt lấp lánh như băng sương pha lê.',
+  },
+  ancient: {
+    id: 'ancient',
+    name: 'Cổ đại',
+    short: 'Cổ thụ',
+    triggerItem: 'ancient_compost',
+    envLabel: 'Nắng gắt / hiếm hoặc Phân Cổ Đại',
+    color: '#b45309',
+    priceMult: 2.6,
+    exhibitionBonus: 48,
+    desc: 'Sắc vàng rêu đồng cổ kính mang dấu ấn thực vật ngàn năm.',
+  },
+};
+
+export const LEAF_TINT_PRESETS: Array<{ label: string; hue: number; swatch: string }> = [
+  { label: 'Xanh gốc', hue: 0, swatch: '#4d9a32' },
+  { label: 'Ngọc lam', hue: 55, swatch: '#0d9488' },
+  { label: 'Xanh băng', hue: 95, swatch: '#0284c7' },
+  { label: 'Tím oải hương', hue: 145, swatch: '#7c3aed' },
+  { label: 'Hổ phách thu', hue: -55, swatch: '#d97706' },
+  { label: 'Hồng phấn', hue: -110, swatch: '#db2777' },
+];
+
+export const COLLECTOR_NAMES = [
+  'Tiến sĩ Minh Khuê',
+  'Ông Ba Hoa Lan',
+  'Nghệ nhân Hoàng Nam',
+  'Cô Mai Sưu Tầm',
+  'Lão nông Tư Râu',
+  'Nhà thực vật Hải Đăng',
+  'Bà Sáu Vườn Cổ',
+  'Anh Khoa Đột Biến',
+];
+
+export const EXHIBITION_THEMES: ExhibitionTheme[] = [
+  {
+    id: 'brightest',
+    title: 'Đột biến tỏa sáng đẹp nhất',
+    desc: 'Ưu tiên giống cây mang biến thể Phát sáng, Pha lê hoặc Cổ đại có chỉ số đột biến cao.',
+    focusLabel: 'Đột biến & Ngoại hình',
+  },
+  {
+    id: 'rarest_color',
+    title: 'Hoa & lá có màu sắc hiếm nhất',
+    desc: 'Chấm điểm cao cho cây có sắc lá cấy ghép độc lạ và thuộc bậc hiếm Sử thi trở lên.',
+    focusLabel: 'Sắc lá & Độ hiếm',
+  },
+  {
+    id: 'pure_lineage',
+    title: 'Phả hệ thuần chủng nhất',
+    desc: 'Tôn vinh cá thể có thế hệ F2–Fn sâu và độ thuần chủng cao cùng hệ gen ổn định.',
+    focusLabel: 'Thuần chủng & Thế hệ',
+  },
+  {
+    id: 'odd_shape',
+    title: 'Cây có hình dáng kỳ dị nhất',
+    desc: 'Kết hợp điểm đột biến ngoại cảnh, tổng cấp gen và bậc giống độc đáo.',
+    focusLabel: 'Cấp gen & Kỳ dị',
+  },
+];
+
+export const RESTORATION_ZONES: RestorationZoneDef[] = [
+  {
+    id: 'desert_oasis',
+    title: 'Ốc đảo Nắng Cháy',
+    botanist: 'Tiến sĩ Minh Khuê',
+    story: 'Vùng cát khô cằn mất dần thảm thực vật. Chúng tôi cần giống cây rễ sâu, chịu hạn bền bỉ để giữ nước.',
+    requirementLabel: 'Chịu hạn (d) ≥ cấp 2',
+    minTraitIdx: 4,
+    minTraitLevel: 2,
+    reward: { coin: 160, tk: 2, essence: 30, moon_dust: 1 },
+    colorFrom: '#d99a52',
+    colorTo: '#e8c48d',
+    doneFrom: '#5fa34b',
+    doneTo: '#a7d484',
+  },
+  {
+    id: 'salt_marsh',
+    title: 'Đầm Ngập Mặn Ven Biển',
+    botanist: 'Nhà thực vật Hải Đăng',
+    story: 'Nước mặn xâm thực khiến nhiều loài héo úa. Hãy lai tạo giống cây kháng bệnh dẻo dai hoặc ưa ẩm mạnh.',
+    requirementLabel: 'Kháng bệnh (r) ≥ cấp 2',
+    minTraitIdx: 5,
+    minTraitLevel: 2,
+    reward: { coin: 200, tk: 2, essence: 40, crystal_dew: 1 },
+    colorFrom: '#6f8791',
+    colorTo: '#b3c1c4',
+    doneFrom: '#2d8a7e',
+    doneTo: '#86cfc2',
+  },
+  {
+    id: 'rocky_hill',
+    title: 'Đồi Đá Khô Cằn',
+    botanist: 'Lão nông Tư Râu',
+    story: 'Đất nghèo dinh dưỡng trên sườn đồi cần một giống cây Phát sáng để thu hút côn trùng thụ phấn ban đêm.',
+    requirementLabel: 'Cá thể đột biến Phát sáng',
+    requiredMutation: 'luminous',
+    reward: { coin: 240, tk: 3, essence: 50, crystal_dew: 1 },
+    colorFrom: '#8b8378',
+    colorTo: '#c2b9ac',
+    doneFrom: '#3f7d2e',
+    doneTo: '#8cc99f',
+  },
+  {
+    id: 'mist_forest',
+    title: 'Rừng Sương Mù',
+    botanist: 'Cô Mai Sưu Tầm',
+    story: 'Sương lạnh bao phủ quanh năm làm cây ngừng phát triển. Chỉ cá thể Pha lê mới tỏa tán sắc kích thích quang hợp.',
+    requirementLabel: 'Cá thể đột biến Pha lê',
+    requiredMutation: 'crystal',
+    reward: { coin: 320, tk: 4, essence: 70, ancient_compost: 1 },
+    colorFrom: '#586d80',
+    colorTo: '#9db1c4',
+    doneFrom: '#0369a1',
+    doneTo: '#7dd3fc',
+  },
+  {
+    id: 'volcanic_isle',
+    title: 'Đảo Tro Núi Lửa',
+    botanist: 'Nghệ nhân Hoàng Nam',
+    story: 'Lớp đất bazan khắc nghiệt cần một giống cây Cổ đại thuần chủng để tái sinh toàn bộ hệ sinh thái hòn đảo.',
+    requirementLabel: 'Cá thể đột biến Cổ đại',
+    requiredMutation: 'ancient',
+    reward: { coin: 500, tk: 6, essence: 120, ancient_compost: 1, moon_dust: 1 },
+    colorFrom: '#5c463d',
+    colorTo: '#9e7866',
+    doneFrom: '#b45309',
+    doneTo: '#fde68a',
+  },
+];
+
+export const MAX_LEGACY_SLOTS = 6;
+

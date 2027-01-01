@@ -21,14 +21,14 @@ interface McpConnectPanelProps {
 }
 
 const UI_ROUTES: Array<{ view: ViewKey; label: string; group: string; summary: string }> = [
-  { view: 'home', label: 'Trang chủ', group: 'Điều hướng chính', summary: 'Tổng quan khu vườn 150 loài cây, thời tiết, điểm danh và lối tắt chức năng.' },
-  { view: 'garden', label: 'Khu vườn', group: 'Điều hướng chính', summary: 'Luống đất trồng trực tiếp, tự tưới thông minh (<30% bật · >90% ngừng), xử lý sâu bệnh và sinh vật hỗ trợ.' },
-  { view: 'gacha', label: 'Quay thẻ', group: 'Điều hướng chính', summary: 'Quay thẻ 150 loài cây qua 6 cấp độ hiếm (Thường → Thần thoại).' },
-  { view: 'book', label: 'Sổ cây', group: 'Điều hướng chính', summary: 'Bộ sưu tập 150 loài cây và nâng cấp 8 đặc tính gen (4 trội · 4 lặn).' },
+  { view: 'home', label: 'Trang chủ', group: 'Điều hướng chính', summary: 'Tổng quan khu vườn 250 loài cây, thời tiết, điểm danh và lối tắt chức năng.' },
+  { view: 'garden', label: 'Khu vườn', group: 'Điều hướng chính', summary: 'Tối đa 12 luống đất trồng trực tiếp, tự tưới thông minh, tương thích thời tiết và sinh vật hỗ trợ.' },
+  { view: 'gacha', label: 'Quay thẻ', group: 'Điều hướng chính', summary: 'Quay thẻ 250 loài cây qua 7 cấp độ hiếm (Thường → Vĩnh Hằng) và rơi mảnh ghép (4 mảnh = 1 thẻ).' },
+  { view: 'book', label: 'Sổ cây', group: 'Điều hướng chính', summary: 'Bộ sưu tập 250 loài cây, nâng cấp 8 gen (40/40), đột phá 3 bậc và tiến hoá 5 sao.' },
   { view: 'market', label: 'Chợ quê', group: 'Điều hướng chính', summary: 'Bán nông sản, giao đơn hàng thương lái và mua 3 tập sách chăm sóc cây.' },
-  { view: 'shop', label: 'Cửa hàng', group: 'Điều hướng chính', summary: 'Trao đổi vé quay, phân vạn năng, thuốc tăng tốc và hộp hạt giống.' },
-  { view: 'task', label: 'Nhiệm vụ & Thành tựu', group: 'Hoạt động phụ', summary: 'Nhiệm vụ ngày, nhiệm vụ tuần và 50 thành tựu tự nâng độ khó.' },
-  { view: 'mix', label: 'Ủ phân NPK', group: 'Hoạt động phụ', summary: 'Phối trộn cỏ vụn, bột xương và vỏ chuối theo tỉ lệ 4 phần.' },
+  { view: 'shop', label: 'Cửa hàng', group: 'Điều hướng chính', summary: 'Trao đổi vé quay, nguyên liệu đột phá, phân vạn năng, thuốc tăng tốc và hộp hạt giống.' },
+  { view: 'task', label: 'Nhiệm vụ & Thành tựu', group: 'Hoạt động phụ', summary: 'Nhiệm vụ ngày, nhiệm vụ tuần và 66 thành tựu tự nâng độ khó.' },
+  { view: 'mix', label: 'Xưởng ủ phân', group: 'Hoạt động phụ', summary: 'Ủ phân hữu cơ NPK và chế tạo phân hoá học, vi sinh, khoáng vi lượng, hữu cơ tinh chọn.' },
   { view: 'gene', label: 'Phòng lai giống', group: 'Hoạt động phụ', summary: 'Lai tạo 2 loài cây để mở khóa 30 công thức ẩn và truyền gen.' },
   { view: 'guide', label: 'Sách chăm cây', group: 'Hoạt động phụ', summary: 'Cẩm nang thời tiết 24h, lịch tưới nước, bảng NPK và di truyền học.' },
   { view: 'puzzle', label: 'Giải đố & Mẹo', group: 'Hoạt động phụ', summary: 'Lật thẻ trí nhớ, đoán bóng cây và ghép công thức NPK.' },

@@ -12,7 +12,7 @@ interface TasksViewProps {
   onCompleteBugs: () => void;
   onCompleteWeeds: () => void;
   onDrawWell: () => void;
-  onClaimMilestone: (key: 'harvest' | 'roll' | 'sell' | 'mix') => void;
+  onClaimMilestone: (key: 'harvest' | 'roll' | 'sell' | 'mix' | 'craft' | 'fert') => void;
   onClaimWeekly: (quest: WeeklyQuestDef) => void;
   onClaimAchievement: (ach: AchievementDef, tierDone: number) => void;
 }
@@ -37,6 +37,7 @@ const ACH_CATEGORIES: Array<'Tất cả' | AchievementDef['category']> = [
   'Vườn',
   'Gacha',
   'Gen',
+  'Tiến hoá',
   'Kinh tế',
   'Nhiệm vụ',
 ];
@@ -105,7 +106,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const milestones: Array<{
-    key: 'harvest' | 'roll' | 'sell' | 'mix';
+    key: 'harvest' | 'roll' | 'sell' | 'mix' | 'craft' | 'fert';
     title: string;
     current: number;
     target: number;
@@ -116,6 +117,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     { key: 'roll', title: 'Quay thẻ cây hôm nay', current: state.done.rollCount || 0, target: 1, rewardText: '20 xu · 8 tinh chất', claimed: Boolean(state.done.claimedRoll) },
     { key: 'sell', title: 'Bán hàng tại Chợ quê', current: state.done.sellCount || 0, target: 1, rewardText: '1 vé quay · 15 xu', claimed: Boolean(state.done.claimedSell) },
     { key: 'mix', title: 'Đem ủ một mẻ phân mới', current: state.done.mixCount || 0, target: 1, rewardText: '2 bột xương · 2 vỏ chuối · 3 nước', claimed: Boolean(state.done.claimedMix) },
+    { key: 'craft', title: 'Ghép 1 thẻ từ mảnh quay', current: state.done.shardCraftCount || 0, target: 1, rewardText: '1 phụ gia khoáng · 20 xu', claimed: Boolean(state.done.claimedCraft) },
+    { key: 'fert', title: 'Bón 1 phân chuyên dụng', current: state.done.fertUseCount || 0, target: 1, rewardText: '1 nhựa sao · 18 xu', claimed: Boolean(state.done.claimedCompat) },
   ];
 
   const daysUntilWeeklyReset = 7 - (Math.abs(state.day) % 7);
@@ -126,7 +129,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         <div>
           <h2 className="text-2xl font-extrabold text-[var(--ink)]">Nhiệm vụ &amp; Thành tựu</h2>
           <p className="text-sm text-[var(--mut)]">
-            Hoàn thành nhiệm vụ ngày/tuần và chinh phục 50 thành tựu tự động nâng độ khó.
+            Hoàn thành nhiệm vụ ngày/tuần và chinh phục {ACHIEVEMENTS.length} thành tựu tự động nâng độ khó.
           </p>
         </div>
 
@@ -167,7 +170,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           }`}
         >
           <Trophy className="w-4 h-4" />
-          Thành tựu (50){readyAchCount > 0 ? ` · ${readyAchCount} mới` : ''}
+          Thành tựu ({ACHIEVEMENTS.length}){readyAchCount > 0 ? ` · ${readyAchCount} mới` : ''}
         </button>
       </div>
 

@@ -13,34 +13,45 @@ import {
   Plus,
   Scissors,
   ShieldCheck,
+  Sparkles,
   Sprout,
   Trash2,
   Waves,
   Worm,
 } from 'lucide-react';
 import {
+  FERTILIZER_KEYS,
+  FERTILIZERS,
   HELPERS,
   HELPER_KEYS,
   MATERIALS,
   MATERIAL_KEYS,
   MAX_PLOTS,
+  MUTATIONS,
   PLANTS,
   PLOT_UNLOCK_COSTS,
   THREATS,
   TIERS,
   TRAITS,
+  WEATHER_INFO,
 } from '../game/data';
 import {
   formatRecipe,
+  getEvolutionStars,
   getGrowthSpeed,
   getHelperGrowthMult,
   getHelperMoistSaveMult,
+  getLegacyBuffTotals,
+  getMutationEnvironment,
+  getPollinatorBonus,
   getSkyMode,
+  getSpecialTraitForPlant,
   getTraitLevels,
   getWeatherAt,
+  getWeatherCompatibility,
 } from '../game/engine';
-import type { AfkState, GameState, HelperKey, ViewKey } from '../game/types';
-import { BoostIcon, CoinIcon, DropIcon, UniversalBagIcon } from './Icons';
+import type { AfkState, FertilizerKey, GameState, HelperKey, PlantSpecimen, ViewKey } from '../game/types';
+import { BoostIcon, CoinIcon, DropIcon, ResourceIcon, StarBadgeIcon, UniversalBagIcon } from './Icons';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
 const HELPER_ICONS: Record<HelperKey, React.ReactNode> = {
@@ -48,6 +59,7 @@ const HELPER_ICONS: Record<HelperKey, React.ReactNode> = {
   chim_se: <Bird className="w-5 h-5 text-sky-700 dark:text-sky-400" />,
   bo_rua: <Bug className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
   ong_mat: <ShieldCheck className="w-5 h-5 text-amber-500" />,
+  buom_phan: <Sparkles className="w-5 h-5 text-fuchsia-600 dark:text-fuchsia-400" />,
   ech_xanh: <Waves className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
   cu_meo: <MoonStar className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
 };
@@ -58,6 +70,8 @@ interface GardenViewProps {
   onPickSeed: (idx: number) => void;
   onWaterAll: () => void;
   onHarvestAll: () => void;
+  onCureAllThreats: () => void;
+  onQuickSowCompatible: () => void;
   onUnlockPlot: () => void;
   onUpdateAfk: (patch: Partial<AfkState>) => void;
   onCureThreat: (plotIdx: number) => void;
@@ -71,6 +85,8 @@ export const GardenView: React.FC<GardenViewProps> = ({
   onPickSeed,
   onWaterAll,
   onHarvestAll,
+  onCureAllThreats,
+  onQuickSowCompatible,
   onUnlockPlot,
   onUpdateAfk,
   onCureThreat,
@@ -79,19 +95,42 @@ export const GardenView: React.FC<GardenViewProps> = ({
 }) => {
   const sky = getSkyMode(state.t);
   const weather = getWeatherAt(state.t);
+  const wInfo = WEATHER_INFO[weather];
+  const env = getMutationEnvironment(state.t);
+  const legacyBuffs = getLegacyBuffTotals(state);
+  const pollinator = getPollinatorBonus(state);
   const nextUnlockCost = PLOT_UNLOCK_COSTS[state.plots.length] || 0;
   const ripeCount = state.plots.filter((p) => p && p.health > 0 && p.growth >= PLANTS[p.id].days).length;
+  const emptyCount = state.plots.filter((p) => p === null).length;
+  const threatCount = state.plots.filter((p) => p && p.health > 0 && p.threat).length;
   const thirstyCount = state.plots.filter(
     (p) => p && p.health > 0 && p.growth < PLANTS[p.id].days && p.moist < 80
+  ).length;
+  const compatIdealCount = state.plots.filter(
+    (p) => p && p.health > 0 && getWeatherCompatibility(p.id, weather).level === 'ideal'
+  ).length;
+  const compatGoodCount = state.plots.filter(
+    (p) => p && p.health > 0 && getWeatherCompatibility(p.id, weather).level === 'good'
+  ).length;
+  const compatHarshCount = state.plots.filter(
+    (p) => p && p.health > 0 && getWeatherCompatibility(p.id, weather).level === 'harsh'
   ).length;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-extrabold text-[var(--ink)]">Khu vườn của bạn</h2>
+          <h2 className="text-2xl font-extrabold text-[var(--ink)] tabular-nums">
+            Khu vườn của bạn ({state.plots.length}/{MAX_PLOTS} luống)
+          </h2>
           <p className="text-sm text-[var(--mut)]">
-            Giữ độ ẩm 30–90% để cây khỏe mạnh. Cây cấp càng cao thời gian lớn càng lâu nhưng giá bán càng cao.
+            {wInfo.name}: {wInfo.desc}
+            {state.plots.some(Boolean) && (
+              <span className="ml-1.5 text-[var(--ink)] font-medium tabular-nums">
+                · Rất hợp {compatIdealCount} · Hợp {compatGoodCount}
+                {compatHarshCount > 0 ? ` · Khắc nghiệt ${compatHarshCount}` : ''}
+              </span>
+            )}
           </p>
         </div>
 
@@ -100,7 +139,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
             <button
               onClick={onWaterAll}
               disabled={state.water <= 0}
-              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold shadow-[0_3px_0_#0369a1] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs sm:text-sm font-semibold shadow-[0_3px_0_#0369a1] disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               <Droplets className="w-4 h-4" />
               Tưới tất cả
@@ -109,20 +148,38 @@ export const GardenView: React.FC<GardenViewProps> = ({
           {ripeCount > 0 && (
             <button
               onClick={onHarvestAll}
-              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer whitespace-nowrap"
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--green)] text-white text-xs sm:text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer whitespace-nowrap"
             >
               <Scissors className="w-4 h-4" />
               Thu hoạch ({ripeCount})
+            </button>
+          )}
+          {threatCount > 0 && (
+            <button
+              onClick={onCureAllThreats}
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs sm:text-sm font-semibold shadow-[0_3px_0_#9f1239] cursor-pointer whitespace-nowrap"
+            >
+              <AlertTriangle className="w-4 h-4" />
+              Trị sâu ({threatCount})
+            </button>
+          )}
+          {emptyCount > 0 && (
+            <button
+              onClick={onQuickSowCompatible}
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs sm:text-sm font-semibold shadow-[0_3px_0_#0f766e] cursor-pointer whitespace-nowrap"
+            >
+              <Sprout className="w-4 h-4" />
+              Gieo hợp trời ({emptyCount})
             </button>
           )}
           {state.plots.length < MAX_PLOTS && (
             <button
               onClick={onUnlockPlot}
               disabled={state.coin < nextUnlockCost}
-              className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--paper)] text-[var(--ink)] text-sm font-semibold border border-[var(--line)] shadow-[0_3px_0_var(--line)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--paper)] text-[var(--ink)] text-xs sm:text-sm font-semibold border border-[var(--line)] shadow-[0_3px_0_var(--line)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              Mở ô mới ({nextUnlockCost} xu)
+              Mở ô #{state.plots.length + 1} ({nextUnlockCost} xu)
             </button>
           )}
         </div>
@@ -202,7 +259,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
         </div>
       </section>
 
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {state.plots.map((plot, idx) => {
           if (!plot) {
             return (
@@ -239,45 +296,78 @@ export const GardenView: React.FC<GardenViewProps> = ({
                   ? { label: 'Đang úng nước', cls: 'text-sky-700 dark:text-sky-400 font-semibold' }
                   : { label: `Còn ~${remDays.toFixed(1)} ngày`, cls: 'text-[var(--mut)]' };
 
+          const compat = getWeatherCompatibility(plot.id, weather);
+          const evoStars = getEvolutionStars(state, plot.id);
+          const compatCls =
+            compat.level === 'ideal'
+              ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+              : compat.level === 'good'
+                ? 'text-teal-700 dark:text-teal-400 font-medium'
+                : compat.level === 'harsh'
+                  ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                  : 'text-[var(--mut)]';
           const threatDef = plot.threat ? THREATS[plot.threat.id] : null;
           const isFilling = Boolean(state.autoWaterActive?.[String(idx)]);
 
           return (
             <div
               key={`plot-${idx}`}
-              className={`rounded-2xl border-4 bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2.5 ${
-                threatDef ? 'border-rose-600' : 'border-[var(--wood)]'
-              }`}
+              className={`rounded-2xl border-4 bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2 ${
+                def.tier === 6 ? 'tier-card-6' : ''
+              } ${threatDef ? 'border-rose-600' : def.tier === 6 ? 'border-sky-400' : 'border-[var(--wood)]'}`}
             >
               <button onClick={() => onSelectPlot(idx)} className="block w-full text-left cursor-pointer group relative">
-                <SceneFrame sky={sky} compact className="transition-transform group-hover:scale-[1.01]">
+                <SceneFrame
+                  sky={sky}
+                  fullMoon={env.fullMoon}
+                  storm={env.storm}
+                  helpers={state.helpers}
+                  compact
+                  className="transition-transform group-hover:scale-[1.01]"
+                >
                   <PlantArt
                     id={plot.id}
                     growth={plot.growth}
                     health={plot.health}
                     watered={plot.moist >= 30}
+                    mutation={plot.mutation}
+                    leafHue={plot.leafHue}
                     sway={!dead}
-                    className="w-full h-[185px]"
+                    className="w-full h-[160px]"
                   />
                 </SceneFrame>
               </button>
 
-              <div className="px-1.5 space-y-2">
+              <div className="px-1 space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-display font-bold text-lg text-[var(--ink)] truncate">{def.n}</h3>
-                  <span className="text-xs font-semibold shrink-0" style={{ color: tier.color }}>
+                  <h3 className="font-display font-bold text-base text-[var(--ink)] truncate">
+                    {def.n}
+                    {plot.mutation && plot.mutation !== 'none' ? ` · ${MUTATIONS[plot.mutation].short}` : ''}
+                  </h3>
+                  <span className="text-[11px] font-semibold shrink-0" style={{ color: tier.color }}>
                     {tier.name}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-xs gap-2">
+                {evoStars > 0 && (
+                  <div className="flex items-center gap-0.5" aria-label={`${evoStars} sao tiến hoá`}>
+                    {Array.from({ length: evoStars }).map((_, sIdx) => (
+                      <StarBadgeIcon key={sIdx} className="w-3.5 h-3.5" />
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] gap-1">
                   <span className={status.cls}>
                     {status.label}
-                    {isFilling && state.afk.enabled && state.afk.autoWater ? ' · Đang tưới' : ''}
+                    {isFilling && state.afk.enabled && state.afk.autoWater ? ' · Tự tưới' : ''}
                   </span>
-                  <span className="text-[var(--mut)] tabular-nums">
-                    Lớn {pct}% · Ẩm {Math.round(plot.moist)}%
+                  <span className="text-[var(--mut)] tabular-nums shrink-0">
+                    {pct}% · Ẩm {Math.round(plot.moist)}%
                   </span>
+                </div>
+                <div className={`text-[11px] ${compatCls}`}>
+                  Thời tiết: {compat.label}
                 </div>
 
                 {threatDef && !dead && (
@@ -341,10 +431,15 @@ export const GardenView: React.FC<GardenViewProps> = ({
             </p>
           </div>
           <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-            Tốc độ +{Math.round((getHelperGrowthMult(state) - 1) * 100)}% · Giữ ẩm +
-            {Math.round((1 - getHelperMoistSaveMult(state)) * 100)}%
+            Tốc độ +{Math.round((getHelperGrowthMult(state) - 1) * 100) + legacyBuffs.growth}% · Giữ ẩm +
+            {Math.round((1 - getHelperMoistSaveMult(state)) * 100) + legacyBuffs.moist}% · Thụ phấn +{pollinator.mutationPct}%
           </div>
         </div>
+        {(state.legacyPlants?.length || 0) > 0 && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3.5 py-2 text-xs text-[var(--ink)] tabular-nums">
+            Hiệu ứng Cây Di Sản đang bật ({state.legacyPlants.length} cây): Lớn +{legacyBuffs.growth}% · Đột biến +{legacyBuffs.mutation}% · Giữ ẩm +{legacyBuffs.moist}% · Kháng bệnh +{legacyBuffs.resist}% · Giá bán +{legacyBuffs.sell}%
+          </div>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {HELPER_KEYS.map((key) => {
@@ -393,7 +488,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
 interface SeedPickerViewProps {
   state: GameState;
   plotIndex: number;
-  onSow: (plantId: string) => void;
+  onSow: (plantId: string, specimen?: PlantSpecimen) => void;
   onBack: () => void;
 }
 
@@ -404,9 +499,26 @@ export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
   onBack,
 }) => {
   const [tierFilter, setTierFilter] = useState<number>(-1);
+  const [compatOnly, setCompatOnly] = useState(false);
+  const weather = getWeatherAt(state.t);
   const ownedIds = Object.keys(state.lv)
-    .filter((id) => PLANTS[id] && (tierFilter === -1 || PLANTS[id].tier === tierFilter))
-    .sort((a, b) => PLANTS[b].tier - PLANTS[a].tier || PLANTS[a].days - PLANTS[b].days);
+    .filter((id) => {
+      if (!PLANTS[id]) return false;
+      if (tierFilter !== -1 && PLANTS[id].tier !== tierFilter) return false;
+      if (compatOnly) {
+        const lvl = getWeatherCompatibility(id, weather).level;
+        return lvl === 'ideal' || lvl === 'good';
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const ca = getWeatherCompatibility(a, weather).speedMult;
+      const cb = getWeatherCompatibility(b, weather).speedMult;
+      return cb - ca || PLANTS[b].tier - PLANTS[a].tier || PLANTS[a].days - PLANTS[b].days;
+    });
+  const sowableSpecs = (state.specimens || []).filter(
+    (s) => PLANTS[s.speciesId] && !s.listed && !s.inAuction
+  );
 
   return (
     <div className="space-y-4">
@@ -453,40 +565,122 @@ export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
             </button>
           );
         })}
+        <button
+          onClick={() => setCompatOnly((v) => !v)}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+            compatOnly ? 'bg-teal-600 text-white' : 'text-teal-700 dark:text-teal-300 hover:bg-teal-500/10'
+          }`}
+        >
+          Hợp trời: {WEATHER_INFO[weather].name}
+        </button>
       </div>
+
+      {sowableSpecs.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="font-display font-bold text-base text-[var(--ink)]">
+              Hạt giống cá thể lai tạo (F1–Fn)
+            </h3>
+            <span className="text-xs text-[var(--mut)]">
+              Gieo trực tiếp để thấy hiệu ứng đột biến &amp; sắc lá trên luống đất
+            </span>
+          </div>
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+            {sowableSpecs.slice(0, 8).map((spec) => {
+              const def = PLANTS[spec.speciesId];
+              const mut = MUTATIONS[spec.mutation || 'none'];
+              return (
+                <div
+                  key={spec.id}
+                  className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-2.5 flex flex-col justify-between gap-2"
+                >
+                  <div>
+                    <SceneFrame sky={getSkyMode(state.t)} compact>
+                      <PlantArt
+                        id={spec.speciesId}
+                        mutation={spec.mutation}
+                        leafHue={spec.leafHue}
+                        className="w-full h-[110px]"
+                      />
+                    </SceneFrame>
+                    <div className="px-1 pt-2 space-y-0.5">
+                      <div className="font-display font-bold text-sm text-[var(--ink)] truncate">
+                        {spec.nickname}
+                      </div>
+                      <div className="text-[11px] text-[var(--mut)] tabular-nums">
+                        {mut.name} · Thuần {spec.purity}% · {def.n}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onSow(spec.speciesId, spec)}
+                    className="btn-tactile w-full py-1.5 rounded-xl bg-purple-600 text-white text-xs font-bold shadow-[0_2px_0_#581c87] cursor-pointer"
+                  >
+                    Gieo cá thể
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
         {ownedIds.map((id) => {
           const def = PLANTS[id];
           const tier = TIERS[def.tier];
-          const speed = getGrowthSpeed(state, id);
+          const compat = getWeatherCompatibility(id, weather);
+          const evoStars = getEvolutionStars(state, id);
+          const speed = getGrowthSpeed(state, id, weather) * compat.speedMult;
           const estDays = (def.days / speed).toFixed(1);
           const sky = getSkyMode(state.t);
 
           return (
             <div
               key={id}
-              className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-2.5 shadow-[0_3px_0_var(--line)] flex flex-col justify-between gap-2"
+              className={`rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-2.5 shadow-[0_3px_0_var(--line)] flex flex-col justify-between gap-2 ${
+                def.tier === 6 ? 'tier-card-6 border-sky-400/70' : ''
+              }`}
             >
               <div>
                 <SceneFrame sky={sky} compact>
-                  <PlantArt id={id} className="w-full h-[125px]" />
+                  <PlantArt id={id} className="w-full h-[120px]" />
                 </SceneFrame>
                 <div className="px-1 pt-2 space-y-1">
                   <div className="flex items-baseline justify-between gap-1">
-                    <h3 className="font-display font-bold text-base text-[var(--ink)] truncate">{def.n}</h3>
+                    <h3 className="font-display font-bold text-sm text-[var(--ink)] truncate">{def.n}</h3>
                     <span className="text-[11px] font-semibold shrink-0" style={{ color: tier.color }}>
                       {tier.name}
                     </span>
                   </div>
-                  <div className="text-xs text-[var(--mut)] tabular-nums">
-                    ~{estDays} ngày · Phân {MATERIAL_KEYS.map((k) => `${MATERIALS[k].short}${def.mix[k]}`).join('-')}
+                  {evoStars > 0 && (
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: evoStars }).map((_, sIdx) => (
+                        <StarBadgeIcon key={sIdx} className="w-3 h-3" />
+                      ))}
+                    </div>
+                  )}
+                  <div className="text-[11px] text-[var(--mut)] tabular-nums">
+                    ~{estDays} ngày · {MATERIAL_KEYS.map((k) => `${MATERIALS[k].short}${def.mix[k]}`).join('-')}
+                  </div>
+                  <div
+                    className={`text-[11px] font-medium ${
+                      compat.level === 'ideal'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : compat.level === 'good'
+                          ? 'text-teal-700 dark:text-teal-400'
+                          : compat.level === 'harsh'
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-[var(--mut)]'
+                    }`}
+                  >
+                    {compat.label}
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => onSow(id)}
-                className="btn-tactile w-full py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer"
+                className="btn-tactile w-full py-2 rounded-xl bg-[var(--green)] text-white text-xs font-semibold shadow-[0_3px_0_var(--green-dark)] cursor-pointer"
               >
                 Gieo ngay
               </button>
@@ -507,6 +701,7 @@ interface PlantCareViewProps {
   onPull: () => void;
   onFeedBag: (bagId: string) => void;
   onFeedUniversal: () => void;
+  onUseFertilizer: (fertKey: FertilizerKey) => void;
   onUseBoost: () => void;
   onCureThreat: (plotIdx: number) => void;
   onGoMix: () => void;
@@ -521,6 +716,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
   onPull,
   onFeedBag,
   onFeedUniversal,
+  onUseFertilizer,
   onUseBoost,
   onCureThreat,
   onGoMix,
@@ -564,6 +760,10 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
     onPull();
   };
 
+  const env = getMutationEnvironment(state.t);
+  const compat = getWeatherCompatibility(plot.id, weather);
+  const evoStars = getEvolutionStars(state, plot.id);
+  const spTrait = getSpecialTraitForPlant(state, plot.id);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
@@ -575,27 +775,46 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div>
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-2xl font-extrabold text-[var(--ink)]">{def.n}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-2xl font-extrabold text-[var(--ink)]">
+              {def.n}
+              {plot.mutation && plot.mutation !== 'none' ? ` · ${MUTATIONS[plot.mutation].name}` : ''}
+            </h2>
             <span className="text-sm font-semibold" style={{ color: tier.color }}>
               {tier.name}
             </span>
+            {evoStars > 0 && (
+              <span className="inline-flex items-center gap-0.5">
+                {Array.from({ length: evoStars }).map((_, idx) => (
+                  <StarBadgeIcon key={idx} className="w-4 h-4" />
+                ))}
+              </span>
+            )}
           </div>
           <p className="text-xs text-[var(--mut)] tabular-nums">
-            Ô #{plotIndex + 1} · Tốc độ gen {Math.round(speed * 100)}%
-            {!ripe && !dead && ` · Dự kiến còn ${remainingDays.toFixed(1)} ngày`}
+            Ô #{plotIndex + 1} · Thời tiết: {WEATHER_INFO[weather].name} ({compat.label}) · Tốc độ {Math.round(speed * compat.speedMult * 100)}%
+            {spTrait ? ` · Đặc tính: ${spTrait.name}` : ''}
+            {!ripe && !dead && ` · Còn ${remainingDays.toFixed(1)} ngày`}
           </p>
         </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12 items-start">
         <div className="lg:col-span-6 rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_6px_0_var(--wood-dark)] p-3">
-          <SceneFrame sky={sky} className="min-h-[300px] sm:min-h-[360px] flex items-end justify-center">
+          <SceneFrame
+            sky={sky}
+            fullMoon={env.fullMoon}
+            storm={env.storm}
+            helpers={state.helpers}
+            className="min-h-[300px] sm:min-h-[360px] flex items-end justify-center"
+          >
             <PlantArt
               id={plot.id}
               growth={plot.growth}
               health={plot.health}
               watered={plot.moist >= 30}
+              mutation={plot.mutation}
+              leafHue={plot.leafHue}
               sway={!dead}
               className="w-full max-w-[330px] h-auto"
             />
@@ -776,6 +995,30 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
                   Đi trộn phân mới
                 </button>
               )}
+            </div>
+
+            <div className="pt-3 border-t border-[var(--line)] space-y-2">
+              <div className="text-xs font-semibold text-[var(--mut)]">
+                Phân chuyên dụng (Hoá học · Sinh học · Khoáng · Hữu cơ tinh chọn):
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {FERTILIZER_KEYS.map((fk) => {
+                  const fDef = FERTILIZERS[fk];
+                  const qty = state.fertilizers?.[fk] || 0;
+                  return (
+                    <button
+                      key={fk}
+                      onClick={() => onUseFertilizer(fk)}
+                      disabled={qty <= 0 || dead || ripe}
+                      className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] disabled:opacity-40 cursor-pointer"
+                      title={fDef.desc}
+                    >
+                      <ResourceIcon type={fk} className="w-4 h-4" />
+                      {fDef.name} ({qty})
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

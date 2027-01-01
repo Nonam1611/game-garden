@@ -15,6 +15,7 @@ interface ShopViewProps {
 
 const CATEGORIES: Array<{ key: 'all' | ShopItem['category']; label: string }> = [
   { key: 'all', label: 'Tất cả' },
+  { key: 'mutation', label: 'Đột biến' },
   { key: 'tickets', label: 'Vé quay' },
   { key: 'care', label: 'Chăm sóc' },
   { key: 'materials', label: 'Nguyên liệu' },

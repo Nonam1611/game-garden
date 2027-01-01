@@ -7,14 +7,17 @@ import {
   FlaskConical,
   HelpCircle,
   Puzzle,
+  ShieldCheck,
   Sparkles,
   Sprout,
   Store,
+  ShoppingBag,
   ShoppingBasket,
+  Trophy,
 } from 'lucide-react';
 import { ACHIEVEMENTS, getAchievementTarget } from '../game/achievements';
-import { PLANT_IDS, PLANTS, WEATHER_INFO } from '../game/data';
-import { getFeaturedPlantId, getSkyMode, getWeatherAt } from '../game/engine';
+import { PLANT_IDS, PLANTS, RESTORATION_ZONES, SHARDS_PER_CARD, TIERS, WEATHER_INFO } from '../game/data';
+import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt } from '../game/engine';
 import type { GameState, ViewKey } from '../game/types';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
@@ -31,6 +34,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const sky = getSkyMode(state.t);
   const weather = getWeatherAt(state.t);
+  const env = getMutationEnvironment(state.t);
   const wInfo = WEATHER_INFO[weather];
   const featuredId = getFeaturedPlantId(state.day);
   const ownedCount = Object.keys(state.lv).length;
@@ -40,6 +44,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const invCount = Object.values(state.inv).reduce((a, b) => a + b, 0);
   const readyBags = state.bags.filter((b) => b.ready <= state.t).length;
   const spareCards = Object.values(state.dup).reduce((a, b) => a + b, 0);
+  const craftableShards = Object.values(state.shards || {}).filter((n) => n >= SHARDS_PER_CARD).length;
   const booksOwned = Object.values(state.books).filter(Boolean).length;
   const readyAch = ACHIEVEMENTS.filter(
     (a) => a.metric(state) >= getAchievementTarget(a, state.achClaimed[a.id] || 0)
@@ -66,26 +71,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'gacha',
       title: 'Quay thẻ',
-      desc: 'Sưu tầm 150 loài cây qua 6 cấp độ hiếm.',
+      desc: `Sưu tầm ${PLANT_IDS.length} loài cây qua ${TIERS.length} cấp độ hiếm & mảnh ghép.`,
       icon: <Sparkles className="w-5 h-5" />,
       accent: 'text-amber-700 dark:text-amber-400 bg-amber-500/12',
-      hint: `${state.tk} vé`,
+      hint: craftableShards > 0 ? `${craftableShards} ghép được` : `${state.tk} vé`,
     },
     {
       view: 'book',
       title: 'Sổ cây & 8 Gen',
-      desc: 'Dùng thẻ trùng nâng 4 gen trội và 4 gen lặn.',
+      desc: 'Nâng gen 40/40, đột phá 3 bậc và tiến hoá 5 sao.',
       icon: <BookOpen className="w-5 h-5" />,
       accent: 'text-sky-700 dark:text-sky-400 bg-sky-500/12',
-      hint: spareCards > 0 ? `${spareCards} thẻ dư` : `${ownedCount}/${PLANT_IDS.length}`,
+      hint: craftableShards > 0 ? `${craftableShards} ghép` : spareCards > 0 ? `${spareCards} thẻ dư` : `${ownedCount}/${PLANT_IDS.length}`,
     },
     {
       view: 'gene',
       title: 'Phòng lai giống',
-      desc: 'Kết hợp hai loài mở khóa 30 công thức ẩn.',
+      desc: 'Đột biến thời tiết, cấy ghép gen và cây gia phả F1–Fn.',
       icon: <Dna className="w-5 h-5" />,
       accent: 'text-purple-700 dark:text-purple-400 bg-purple-500/12',
-      hint: `${state.discoveredRecipes.length}/30 ct`,
+      hint: `${(state.specimens || []).length} cá thể`,
+    },
+    {
+      view: 'seed_market',
+      title: 'Chợ hạt giống F1',
+      desc: 'Đóng gói bán hạt lai mang tên bạn và mua hạt độc lạ.',
+      icon: <ShoppingBag className="w-5 h-5" />,
+      accent: 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/12',
+      hint: `${(state.npcSeedOffers || []).filter((o) => !o.sold).length} gói mới`,
+    },
+    {
+      view: 'exhibition',
+      title: 'Hội chợ & Đấu giá',
+      desc: 'Thi cây theo chủ đề ngày và đấu giá giống quý hiếm.',
+      icon: <Trophy className="w-5 h-5" />,
+      accent: 'text-amber-700 dark:text-amber-400 bg-amber-500/12',
+      hint: `${state.exhibition?.trophies || 0} cúp`,
+    },
+    {
+      view: 'sanctuary',
+      title: 'Bảo tồn & Phục hồi',
+      desc: 'Cây Di Sản buff toàn vườn và giải cứu 5 vùng đất hoang.',
+      icon: <ShieldCheck className="w-5 h-5" />,
+      accent: 'text-teal-700 dark:text-teal-400 bg-teal-500/12',
+      hint: `${(state.restorationDone || []).length}/${RESTORATION_ZONES.length} vùng`,
     },
     {
       view: 'market',
@@ -106,23 +135,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'task',
       title: 'Nhiệm vụ & Thành tựu',
-      desc: 'Nhiệm vụ ngày, tuần và 50 thành tựu nâng bậc.',
+      desc: `Nhiệm vụ ngày, tuần và ${ACHIEVEMENTS.length} thành tựu nâng bậc.`,
       icon: <ClipboardCheck className="w-5 h-5" />,
       accent: 'text-lime-700 dark:text-lime-400 bg-lime-500/12',
-      hint: readyAch > 0 ? `${readyAch} mới` : '50 mục',
+      hint: readyAch > 0 ? `${readyAch} mới` : `${ACHIEVEMENTS.length} mục`,
     },
     {
       view: 'guide',
       title: 'Sách chăm cây',
-      desc: 'Cẩm nang tưới nước, NPK và lai tạo 150 loài.',
+      desc: `Cẩm nang tưới nước, NPK và lai tạo ${PLANT_IDS.length} loài.`,
       icon: <Award className="w-5 h-5" />,
       accent: 'text-amber-800 dark:text-amber-300 bg-amber-500/15',
       hint: `${booksOwned}/3 cuốn`,
     },
     {
       view: 'mix',
-      title: 'Ủ phân NPK',
-      desc: 'Phối trộn 4 phần cỏ, xương, vỏ chuối.',
+      title: 'Xưởng ủ phân',
+      desc: 'Ủ hữu cơ NPK, phân hoá học, vi sinh & khoáng.',
       icon: <FlaskConical className="w-5 h-5" />,
       accent: 'text-teal-700 dark:text-teal-400 bg-teal-500/12',
       hint: readyBags > 0 ? `${readyBags} sẵn sàng` : `${state.bags.length} đang ủ`,
@@ -153,7 +182,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <section className="rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] p-3 sm:p-4 shadow-[0_6px_0_var(--wood-dark)]">
         <div className="grid gap-5 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-7 flex flex-col">
-            <SceneFrame sky={sky} className="flex-1 min-h-[220px] flex flex-col justify-end">
+            <SceneFrame
+              sky={sky}
+              fullMoon={env.fullMoon}
+              storm={env.storm}
+              helpers={state.helpers}
+              className="flex-1 min-h-[220px] flex flex-col justify-end"
+            >
               <div className="flex items-end justify-center gap-1 sm:gap-3 px-2 pt-8">
                 {showcaseIds.map((id) => (
                   <div key={id} className="flex-1 max-w-[175px] min-w-0">
@@ -171,10 +206,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>{Math.floor(((state.t % 24) + 24) % 24)}:00</span>
                 <span aria-hidden="true">·</span>
-                <span>{sky === 'night' && weather === 'nang' ? 'Đêm quang' : wInfo.name}</span>
+                <span>{env.label}</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--ink)] leading-[1.15]">
-                Khu vườn 150 loài cây &amp; Di truyền học
+                Khu vườn {PLANT_IDS.length} loài cây &amp; Tiến hoá
               </h1>
               <p className="text-sm text-[var(--mut)] leading-relaxed">
                 {sky === 'night' && weather === 'nang'

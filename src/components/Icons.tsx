@@ -76,6 +76,92 @@ export const BoostIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
+export const MoonDustIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M14.5 3a8.5 8.5 0 107.5 12.5A7 7 0 0114.5 3z" fill="#6366f1" stroke="#312e81" strokeWidth="1.1" />
+    <circle cx="17.5" cy="6.5" r="1.4" fill="#fef08a" />
+    <circle cx="20" cy="10" r="1" fill="#fde047" />
+  </svg>
+);
+
+export const CrystalDewIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M12 2l6 7.5L12 22L6 9.5z" fill="#38bdf8" stroke="#0369a1" strokeWidth="1.1" />
+    <path d="M12 2l2.5 7.5L12 22L10 9.5z" fill="#e0f2fe" opacity="0.75" />
+    <path d="M6 9.5h12" stroke="#bae6fd" strokeWidth="1" />
+  </svg>
+);
+
+export const AncientCompostIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M5 17c0-5 3.5-9 7-11c3.5 2 7 6 7 11a4 4 0 01-4 4H9a4 4 0 01-4-4z" fill="#b45309" stroke="#78350f" strokeWidth="1.1" />
+    <path d="M12 9c2 1.5 3 4 0 7c-3-3-2-5.5 0-7z" fill="#fbbf24" />
+    <path d="M12 6v-3M9 7l-1.5-2M15 7l1.5-2" stroke="#d97706" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const StarSapIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M12 2q6.5 9 6.5 13.5a6.5 6.5 0 01-13 0Q5.5 11 12 2z" fill="#f59e0b" stroke="#92400e" strokeWidth="1.1" />
+    <path d="M12 8l1.1 2.4l2.5.4l-1.8 1.7l.4 2.5L12 13.8L9.8 15l.4-2.5l-1.8-1.7l2.5-.4z" fill="#fef3c7" />
+  </svg>
+);
+
+export const ChronoShardIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M12 2l7 6l-3 12l-4 2l-4-2L5 8z" fill="#6366f1" stroke="#312e81" strokeWidth="1.1" />
+    <path d="M12 2l3 6l-3 14l-3-14z" fill="#c7d2fe" opacity="0.65" />
+    <path d="M12 7v5l3 2" stroke="#eef2ff" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+  </svg>
+);
+
+export const EtherDewIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M12 2q7.5 8.8 7.5 13.5a7.5 7 0 01-15 0Q4.5 10.8 12 2z" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.3" />
+    <path d="M12 5.5q4.5 5.5 4.5 9a4.5 4.2 0 01-9 0q0-3.5 4.5-9z" fill="#38bdf8" opacity="0.7" />
+    <circle cx="9.5" cy="14" r="1.4" fill="#fff" />
+  </svg>
+);
+
+export const MineralDustIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M4 18l4-8h8l4 8a2 2 0 01-1.8 3H5.8A2 2 0 014 18z" fill="#14b8a6" stroke="#115e59" strokeWidth="1.1" />
+    <circle cx="10" cy="6" r="1.5" fill="#5eead4" />
+    <circle cx="14.5" cy="4.5" r="1.2" fill="#99f6e4" />
+    <circle cx="12" cy="14" r="1.8" fill="#ccfbf1" opacity="0.85" />
+  </svg>
+);
+
+export const FertilizerBagIcon: React.FC<{ color: string; label: string; className?: string }> = ({
+  color,
+  label,
+  className = 'w-5 h-5',
+}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M7 3h10l-1.2 3H8.2z" fill="#6b4423" />
+    <path d="M5 6h14l1.5 5v9a2 2 0 01-2 2h-13a2 2 0 01-2-2v-9z" fill={color} stroke="#1f2937" strokeWidth="1.1" strokeOpacity="0.35" />
+    <rect x="7" y="10.5" width="10" height="7" rx="1.5" fill="#fff" fillOpacity="0.88" />
+    <text x="12" y="15.8" textAnchor="middle" fontSize="6" fontWeight="800" fill={color}>
+      {label}
+    </text>
+  </svg>
+);
+
+export const StarBadgeIcon: React.FC<IconProps & { filled?: boolean }> = ({
+  className = 'w-3.5 h-3.5',
+  filled = true,
+}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M12 2.4l2.9 5.9l6.5.9l-4.7 4.6l1.1 6.5L12 17.2l-5.8 3.1l1.1-6.5l-4.7-4.6l6.5-.9z"
+      fill={filled ? '#fbbf24' : 'transparent'}
+      stroke={filled ? '#b45309' : 'currentColor'}
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const ResourceIcon: React.FC<{ type: ResourceKey; className?: string }> = ({
   type,
   className = 'w-4 h-4',
@@ -99,5 +185,27 @@ export const ResourceIcon: React.FC<{ type: ResourceKey; className?: string }> =
       return <UniversalBagIcon className={className} />;
     case 'boost':
       return <BoostIcon className={className} />;
+    case 'moon_dust':
+      return <MoonDustIcon className={className} />;
+    case 'crystal_dew':
+      return <CrystalDewIcon className={className} />;
+    case 'ancient_compost':
+      return <AncientCompostIcon className={className} />;
+    case 'star_sap':
+      return <StarSapIcon className={className} />;
+    case 'chrono_shard':
+      return <ChronoShardIcon className={className} />;
+    case 'ether_dew':
+      return <EtherDewIcon className={className} />;
+    case 'mineral_dust':
+      return <MineralDustIcon className={className} />;
+    case 'chem_fast':
+      return <FertilizerBagIcon color="#0284c7" label="HH" className={className} />;
+    case 'bio_shield':
+      return <FertilizerBagIcon color="#16a34a" label="VS" className={className} />;
+    case 'mineral_gold':
+      return <FertilizerBagIcon color="#d97706" label="VL" className={className} />;
+    case 'organic_prime':
+      return <FertilizerBagIcon color="#65a30d" label="HC" className={className} />;
   }
 };

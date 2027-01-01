@@ -74,12 +74,24 @@
   transform: translateY(2px);
 }
 
-/* Sky scenes for plants */
+/* Sky scenes for plants (8 weather states + night) */
 .scene-nang {
   background: linear-gradient(180deg, #6ec0ee 0%, #c8ecff 68%, #e4f5da 100%);
 }
+.scene-nang_nhe {
+  background: linear-gradient(180deg, #8ccbf0 0%, #d8f1ff 68%, #ebf7df 100%);
+}
 .scene-may {
   background: linear-gradient(180deg, #91b2c7 0%, #d4e3ec 70%, #dce7dc 100%);
+}
+.scene-gio_mat {
+  background: linear-gradient(180deg, #77c2c9 0%, #c7ebea 68%, #e1f2e0 100%);
+}
+.scene-suong_mu {
+  background: linear-gradient(180deg, #a8b7c4 0%, #dbe4eb 68%, #e8eeea 100%);
+}
+.scene-mua_nhe {
+  background: linear-gradient(180deg, #7590a6 0%, #b5cad8 72%, #c9d9d5 100%);
 }
 .scene-mua {
   background: linear-gradient(180deg, #5c7387 0%, #9eb3c2 72%, #b6c4c2 100%);
@@ -223,10 +235,78 @@
 .tier-glow-5 {
   filter: drop-shadow(0 0 10px rgba(224, 48, 79, 0.65)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.7));
 }
+.tier-glow-6 {
+  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.85)) drop-shadow(0 0 4px rgba(224, 242, 254, 0.95));
+}
+
+.tier-card-6 {
+  background-image: linear-gradient(145deg, rgba(224, 242, 254, 0.45) 0%, rgba(252, 248, 238, 0.95) 55%, rgba(186, 230, 253, 0.35) 100%);
+}
+.dark .tier-card-6 {
+  background-image: linear-gradient(145deg, rgba(14, 116, 144, 0.32) 0%, rgba(30, 38, 31, 0.95) 55%, rgba(2, 132, 199, 0.28) 100%);
+}
 
 .plant-locked {
   filter: grayscale(1) brightness(0.32);
   opacity: 0.55;
+}
+
+/* Environmental mutation visual auras */
+.mutation-luminous {
+  filter: drop-shadow(0 0 10px rgba(20, 184, 166, 0.72)) drop-shadow(0 0 3px rgba(153, 246, 228, 0.9));
+}
+.mutation-crystal {
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.78)) saturate(1.18) brightness(1.06);
+}
+.mutation-ancient {
+  filter: drop-shadow(0 0 8px rgba(180, 83, 9, 0.65)) sepia(0.26) contrast(1.08);
+}
+
+/* Symbiotic ecosystem creatures */
+@keyframes bee-flight {
+  0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+  25% { transform: translate(22px, -10px) rotate(6deg); }
+  50% { transform: translate(40px, 4px) rotate(-2deg); }
+  75% { transform: translate(16px, 12px) rotate(-8deg); }
+}
+
+@keyframes butterfly-glide {
+  0%, 100% { transform: translate(0, 0) scale(1, 1); }
+  20% { transform: translate(-18px, -14px) scale(0.92, 1.05); }
+  50% { transform: translate(-34px, 2px) scale(1.04, 0.95); }
+  80% { transform: translate(-12px, 14px) scale(0.95, 1.02); }
+}
+
+@keyframes ladybug-patrol {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(24px); }
+}
+
+@keyframes frog-bob {
+  0%, 72%, 100% { transform: translateY(0px); }
+  82% { transform: translateY(-7px); }
+  92% { transform: translateY(0px); }
+}
+
+@keyframes firefly-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+.eco-bee {
+  animation: bee-flight 7s ease-in-out infinite;
+}
+.eco-butterfly {
+  animation: butterfly-glide 9s ease-in-out infinite;
+}
+.eco-ladybug {
+  animation: ladybug-patrol 8s ease-in-out infinite;
+}
+.eco-frog {
+  animation: frog-bob 5.5s ease-in-out infinite;
+}
+.eco-firefly {
+  animation: firefly-twinkle 2.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -236,6 +316,11 @@
   .card-reveal,
   .toast-in,
   .pop-bounce,
+  .eco-bee,
+  .eco-butterfly,
+  .eco-ladybug,
+  .eco-frog,
+  .eco-firefly,
   .mythic-shine::after {
     animation: none !important;
     transition: none !important;

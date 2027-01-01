@@ -13,18 +13,33 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
+  Award,
   BookOpen,
+  ClipboardCheck,
   Cloud,
+  CloudDrizzle,
+  CloudFog,
   CloudRain,
+  CloudSun,
+  Dna,
   Flame,
+  FlaskConical,
+  Grid2x2,
+  HelpCircle,
   Home,
   Moon,
+  Puzzle,
+  ShieldCheck,
+  ShoppingBag,
   ShoppingBasket,
   Sparkles,
   Sprout,
   Store,
   Sun,
+  Trophy,
   User,
+  Wind,
+  X,
 } from 'lucide-react';
 import { HomeView } from './components/HomeView';
 import {
@@ -46,6 +61,9 @@ const GardenView = lazy(() => import('./components/GardenView').then((m) => ({ d
 const PlantCareView = lazy(() => import('./components/GardenView').then((m) => ({ default: m.PlantCareView })));
 const SeedPickerView = lazy(() => import('./components/GardenView').then((m) => ({ default: m.SeedPickerView })));
 const GeneLabView = lazy(() => import('./components/GeneLabView').then((m) => ({ default: m.GeneLabView })));
+const SeedMarketView = lazy(() => import('./components/SeedMarketView').then((m) => ({ default: m.SeedMarketView })));
+const ExhibitionView = lazy(() => import('./components/ExhibitionView').then((m) => ({ default: m.ExhibitionView })));
+const SanctuaryView = lazy(() => import('./components/SanctuaryView').then((m) => ({ default: m.SanctuaryView })));
 const HelpView = lazy(() => import('./components/HelpView').then((m) => ({ default: m.HelpView })));
 const MarketView = lazy(() => import('./components/MarketView').then((m) => ({ default: m.MarketView })));
 const MixView = lazy(() => import('./components/MixView').then((m) => ({ default: m.MixView })));
@@ -57,11 +75,16 @@ import { getAchievementReward, getAchievementTarget } from './game/achievements'
 import { playSound } from './game/audio';
 import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
 import {
+  COLLECTOR_NAMES,
+  FERTILIZERS,
   HELPERS,
   MATERIAL_KEYS,
+  MAX_LEGACY_SLOTS,
   MAX_PLOTS,
+  MUTATIONS,
   PLANTS,
   PLOT_UNLOCK_COSTS,
+  SPECIAL_MATS,
   THREATS,
   TIERS,
   TRAITS,
@@ -70,24 +93,34 @@ import {
 import {
   addResource,
   advanceTickWithReport,
+  craftCardFromShards,
   createInitialState,
+  evaluateExhibitionScore,
+  generateExhibitionRivals,
   getBonusTicketChance,
+  getDailyExhibitionTheme,
   getDailyHotCrops,
   getExtraYieldChance,
   getFertilizerBonusMult,
   getGoldenHarvestChance,
   getMoistureEfficiency,
+  getPollinatorBonus,
   getSellPrice,
   getSkyMode,
+  getSpecialMatDropChance,
+  getSpecimenPrice,
   getTraitLevels,
   getUpgradeCost,
   getWeatherAt,
+  getWeatherCompatibility,
   hasEnoughCost,
   hydrateState,
   loadState,
   localGameHour,
   openMysteryBox,
+  performBreakthrough,
   performCrossbreed,
+  performEvolution,
   performGachaRolls,
   saveState,
 } from './game/engine';
@@ -97,12 +130,21 @@ import type {
   AfkSummary,
   AuthIdentity,
   CareBookDef,
+  FertilizerKey,
   GameState,
+  GeneExtract,
   HelperKey,
+  LegacyPlantEntry,
   MaterialKey,
+  MutationItemKey,
+  MutationKey,
+  PlantSpecimen,
   PullResult,
   ResourceKey,
+  RestorationZoneDef,
+  SeedListing,
   ShopItem,
+  SpecialMaterialKey,
   TraitLevels,
   ViewKey,
   WeeklyQuestDef,
@@ -169,6 +211,8 @@ export default function App() {
     isNew: boolean;
     isRecipe: boolean;
     bonusTraitUp?: number;
+    mutation?: MutationKey;
+    specimen?: PlantSpecimen;
   } | null>(null);
 
   // Account & Cloud Sync state (Firebase Google + Local Username/PIN backed by Supabase or browser)
@@ -179,6 +223,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState('Chưa đồng bộ');
   const [dirtyRev, setDirtyRev] = useState(0);
 
@@ -496,6 +541,7 @@ export default function App() {
 
   const navigate = useCallback((next: ViewKey) => {
     setView(next);
+    setMoreMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -825,7 +871,7 @@ export default function App() {
     });
   };
 
-  const handleClaimMilestone = (key: 'harvest' | 'roll' | 'sell' | 'mix') => {
+  const handleClaimMilestone = (key: 'harvest' | 'roll' | 'sell' | 'mix' | 'craft' | 'fert') => {
     setState((prev) => {
       const d = prev.done;
       if (key === 'harvest' && (d.harvestCount || 0) >= 1 && !d.claimedHarvest) {
@@ -878,6 +924,30 @@ export default function App() {
           water: prev.water + 3,
           m: { ...prev.m, xuong: prev.m.xuong + 2, chuoi: prev.m.chuoi + 2 },
           done: { ...d, claimedMix: true },
+        };
+      }
+      if (key === 'craft' && (d.shardCraftCount || 0) >= 1 && !d.claimedCraft) {
+        sfx('coin');
+        notify('Nhận thưởng ghép thẻ: 1 Phụ gia Khoáng và 20 xu.');
+        markDirty();
+        const next = addResource(prev, 'mineral_dust', 1);
+        return {
+          ...next,
+          coin: next.coin + 20,
+          done: { ...next.done, claimedCraft: true },
+          stats: { ...next.stats, totalCoinEarned: next.stats.totalCoinEarned + 20 },
+        };
+      }
+      if (key === 'fert' && (d.fertUseCount || 0) >= 1 && !d.claimedCompat) {
+        sfx('coin');
+        notify('Nhận thưởng phân chuyên dụng: 1 Nhựa Sao và 18 xu.');
+        markDirty();
+        const next = addResource(prev, 'star_sap', 1);
+        return {
+          ...next,
+          coin: next.coin + 18,
+          done: { ...next.done, claimedCompat: true },
+          stats: { ...next.stats, totalCoinEarned: next.stats.totalCoinEarned + 18 },
         };
       }
       return prev;
@@ -947,7 +1017,7 @@ export default function App() {
     }
   };
 
-  const handleSow = (plantId: string) => {
+  const handleSow = (plantId: string, specimen?: PlantSpecimen) => {
     setState((prev) => {
       const plots = [...prev.plots];
       plots[selectedPlot] = {
@@ -956,9 +1026,16 @@ export default function App() {
         health: 5,
         moist: 55,
         fed: prev.t - 24,
+        specimenId: specimen?.id,
+        mutation: specimen?.mutation || 'none',
+        leafHue: specimen?.leafHue || 0,
       };
       sfx('click');
-      notify(`Đã gieo ${PLANTS[plantId].n} vào ô #${selectedPlot + 1}.`);
+      notify(
+        specimen
+          ? `Đã gieo ${specimen.nickname} (${MUTATIONS[specimen.mutation].name}) vào ô #${selectedPlot + 1}.`
+          : `Đã gieo ${PLANTS[plantId].n} vào ô #${selectedPlot + 1}.`
+      );
       markDirty();
       return { ...prev, plots };
     });
@@ -1038,9 +1115,46 @@ export default function App() {
     });
   };
 
-  const harvestSingle = (prev: GameState, idx: number): { next: GameState; msg: string } => {
+  const handleQuickSowCompatible = () => {
+    setState((prev) => {
+      const emptyIndices = prev.plots
+        .map((p, idx) => (p === null ? idx : -1))
+        .filter((idx) => idx >= 0);
+      if (emptyIndices.length === 0) return prev;
+      const owned = Object.keys(prev.lv);
+      if (owned.length === 0) return prev;
+      const curWeather = getWeatherAt(prev.t);
+      const ranked = [...owned].sort((a, b) => {
+        const ca = getWeatherCompatibility(a, curWeather).speedMult;
+        const cb = getWeatherCompatibility(b, curWeather).speedMult;
+        if (cb !== ca) return cb - ca;
+        return PLANTS[b].tier - PLANTS[a].tier;
+      });
+      const bestPool = ranked.slice(0, Math.min(3, ranked.length));
+      const plots = [...prev.plots];
+      let sown = 0;
+      emptyIndices.forEach((slotIdx, i) => {
+        const plantId = bestPool[i % bestPool.length];
+        plots[slotIdx] = {
+          id: plantId,
+          growth: 0,
+          health: 5,
+          moist: 58,
+          fed: prev.t - 24,
+        };
+        sown++;
+      });
+      sfx('click');
+      notify(`Đã gieo nhanh ${sown} luống cây hợp thời tiết ${WEATHER_INFO[curWeather].name}!`);
+      markDirty();
+      return { ...prev, plots };
+    });
+  };
+
+  const harvestSingle = (prev: GameState, idx: number): { next: GameState; msg: string; matDrops: string[] } => {
     const p = prev.plots[idx];
-    if (!p || p.health <= 0 || p.growth < PLANTS[p.id].days) return { next: prev, msg: '' };
+    if (!p || p.health <= 0 || p.growth < PLANTS[p.id].days) return { next: prev, msg: '', matDrops: [] };
+    const plantTier = PLANTS[p.id].tier;
     const extraChance = getExtraYieldChance(prev, p.id);
     let qty = p.health > 3 ? 2 : 1;
     if (Math.random() * 100 < extraChance) qty += 1;
@@ -1049,13 +1163,16 @@ export default function App() {
     const totalTk = 1 + bonusTicket;
 
     const isGolden = Math.random() * 100 < getGoldenHarvestChance(prev, p.id);
-    const goldCoin = isGolden ? Math.round(TIERS[PLANTS[p.id].tier].basePrice * 0.6) : 0;
-    const goldEss = isGolden ? 6 + PLANTS[p.id].tier * 3 : 0;
+    const goldCoin = isGolden ? Math.round(TIERS[plantTier].basePrice * 0.6) : 0;
+    const goldEss = isGolden ? 6 + plantTier * 3 : 0;
+
+    const compat = getWeatherCompatibility(p.id, getWeatherAt(prev.t));
+    const isCompatHarvest = compat.level === 'ideal' || compat.level === 'good';
 
     const plots = [...prev.plots];
     plots[idx] = null;
 
-    const next: GameState = {
+    let next: GameState = {
       ...prev,
       plots,
       tk: prev.tk + totalTk,
@@ -1070,11 +1187,31 @@ export default function App() {
         totalHarvest: prev.stats.totalHarvest + 1,
         totalCoinEarned: prev.stats.totalCoinEarned + goldCoin,
         totalEssenceEarned: prev.stats.totalEssenceEarned + goldEss,
+        totalCompatHarvest: (prev.stats.totalCompatHarvest || 0) + (isCompatHarvest ? 1 : 0),
       },
     };
+
+    // Roll breakthrough/evolution & fertilizer crafting materials
+    const dropChance = getSpecialMatDropChance(prev, p.id);
+    const matDrops: string[] = [];
+    if (Math.random() * 100 < dropChance) {
+      const matKey: SpecialMaterialKey = Math.random() < 0.52 ? 'mineral_dust' : 'star_sap';
+      next = addResource(next, matKey, 1);
+      matDrops.push(SPECIAL_MATS[matKey].name);
+    }
+    if (Math.random() * 100 < dropChance * (plantTier >= 1 ? 0.5 : 0.25)) {
+      next = addResource(next, 'chrono_shard', 1);
+      matDrops.push(SPECIAL_MATS.chrono_shard.name);
+    }
+    if (plantTier >= 3 && Math.random() * 100 < dropChance * 0.35) {
+      next = addResource(next, 'ether_dew', 1);
+      matDrops.push(SPECIAL_MATS.ether_dew.name);
+    }
+
     const goldMsg = isGolden ? ` Thu hoạch vàng (+${goldCoin} xu, +${goldEss} tinh chất)!` : '';
-    const msg = `Thu hoạch ${qty} ${PLANTS[p.id].n}, tặng ${totalTk} vé quay.${goldMsg}`;
-    return { next, msg };
+    const matMsg = matDrops.length > 0 ? ` Rớt thêm: ${matDrops.join(', ')}.` : '';
+    const msg = `Thu hoạch ${qty} ${PLANTS[p.id].n}, tặng ${totalTk} vé quay.${goldMsg}${matMsg}`;
+    return { next, msg, matDrops };
   };
 
   const handleHarvestPlot = () => {
@@ -1094,16 +1231,20 @@ export default function App() {
     setState((prev) => {
       let cur = prev;
       let totalPlants = 0;
+      const allDrops: string[] = [];
       for (let i = 0; i < cur.plots.length; i++) {
         const p = cur.plots[i];
         if (p && p.health > 0 && p.growth >= PLANTS[p.id].days) {
-          cur = harvestSingle(cur, i).next;
+          const out = harvestSingle(cur, i);
+          cur = out.next;
+          allDrops.push(...out.matDrops);
           totalPlants++;
         }
       }
       if (totalPlants === 0) return prev;
       sfx('harvest');
-      notify(`Đã thu hoạch ${totalPlants} luống đất. Mang ra Chợ quê bán nhé!`);
+      const dropHint = allDrops.length > 0 ? ` Rớt ${allDrops.length} nguyên liệu quý!` : '';
+      notify(`Đã thu hoạch ${totalPlants} luống đất.${dropHint} Mang ra Chợ quê bán nhé!`);
       markDirty();
       return cur;
     });
@@ -1262,6 +1403,85 @@ export default function App() {
     });
   };
 
+  const handleCureAllThreats = () => {
+    setState((prev) => {
+      let coin = prev.coin;
+      let cured = 0;
+      const plots = prev.plots.map((item) => {
+        if (!item || !item.threat) return item;
+        const cost = THREATS[item.threat.id].cureCostCoin;
+        if (coin < cost) return item;
+        coin -= cost;
+        cured++;
+        return {
+          ...item,
+          threat: null,
+          health: Math.min(5, item.health + 0.5),
+        };
+      });
+      if (cured === 0) {
+        notify('Không đủ xu để trị sâu bệnh hoặc vườn đang sạch.');
+        return prev;
+      }
+      sfx('match');
+      notify(`Đã trị sạch sâu bệnh cho ${cured} luống đất!`);
+      markDirty();
+      return {
+        ...prev,
+        coin,
+        plots,
+        stats: {
+          ...prev.stats,
+          totalThreatsCured: (prev.stats.totalThreatsCured || 0) + cured,
+        },
+      };
+    });
+  };
+
+  const handleUseFertilizer = (fertKey: FertilizerKey) => {
+    setState((prev) => {
+      const p = prev.plots[selectedPlot];
+      const avail = prev.fertilizers?.[fertKey] || 0;
+      if (!p || avail <= 0 || p.health <= 0 || p.growth >= PLANTS[p.id].days) return prev;
+      const fert = FERTILIZERS[fertKey];
+      const fertMult = getFertilizerBonusMult(prev, p.id);
+      const boostDays = Number((fert.growthDays * fertMult).toFixed(2));
+      const plots = prev.plots.map((item, idx) =>
+        idx === selectedPlot && item
+          ? {
+              ...item,
+              fed: prev.t,
+              growth: Math.min(PLANTS[item.id].days, item.growth + boostDays),
+              health: Math.min(5, item.health + fert.healthGain),
+              moist: Math.max(0, Math.min(100, item.moist + fert.moistBonus)),
+              threat: fert.cureThreat ? null : item.threat,
+            }
+          : item
+      );
+      let next: GameState = {
+        ...prev,
+        fertilizers: { ...(prev.fertilizers || { chem_fast: 0, bio_shield: 0, mineral_gold: 0, organic_prime: 0 }), [fertKey]: avail - 1 },
+        plots,
+        done: { ...prev.done, fertUseCount: (prev.done.fertUseCount || 0) + 1 },
+        weekly: { ...prev.weekly, specialFert: (prev.weekly.specialFert || 0) + 1 },
+        stats: {
+          ...prev.stats,
+          totalSpecialFertUsed: (prev.stats.totalSpecialFertUsed || 0) + 1,
+        },
+      };
+      let bonusTxt = '';
+      if (Math.random() * 100 < fert.dropBonusPct) {
+        const dropKey: SpecialMaterialKey = Math.random() < 0.6 ? 'star_sap' : 'chrono_shard';
+        next = addResource(next, dropKey, 1);
+        bonusTxt = ` Rớt thêm 1 ${SPECIAL_MATS[dropKey].name}!`;
+      }
+      sfx('upgrade');
+      notify(`Đã bón ${fert.name}: +${boostDays} ngày sinh trưởng.${bonusTxt}`);
+      markDirty();
+      return next;
+    });
+  };
+
   const handleAdoptHelper = (helperKey: HelperKey) => {
     setState((prev) => {
       const hDef = HELPERS[helperKey];
@@ -1307,6 +1527,26 @@ export default function App() {
         done: { ...prev.done, mixCount: (prev.done.mixCount || 0) + 1 },
         weekly: { ...prev.weekly, mix: (prev.weekly.mix || 0) + 1 },
         stats: { ...prev.stats, totalCompost: prev.stats.totalCompost + 1 },
+      };
+    });
+  };
+
+  const handleCraftFertilizer = (fertKey: FertilizerKey) => {
+    setState((prev) => {
+      const fert = FERTILIZERS[fertKey];
+      if (!hasEnoughCost(prev, fert.cost)) return prev;
+      let next = prev;
+      for (const [k, qty] of Object.entries(fert.cost)) {
+        next = addResource(next, k as ResourceKey, -(qty || 0));
+      }
+      next = addResource(next, fertKey, 1);
+      sfx('upgrade');
+      notify(`Đã chế tạo +1 ${fert.name}! Có thể mang bón ngay trong khu vườn.`);
+      markDirty();
+      return {
+        ...next,
+        weekly: { ...next.weekly, mix: (next.weekly.mix || 0) + 1 },
+        stats: { ...next.stats, totalCompost: next.stats.totalCompost + 1 },
       };
     });
   };
@@ -1461,12 +1701,53 @@ export default function App() {
     else if (bestTier >= 2) sfx('pullRare');
     else sfx('pullCommon');
 
-    const newCount = results.filter((r) => r.isNew).length;
+    const newCount = results.filter((r) => !r.isShard && r.isNew).length;
+    const shardCount = results.filter((r) => r.isShard).length;
+    const shardTxt = shardCount > 0 ? ` · ${shardCount} mảnh ghép` : '';
     notify(
       newCount > 0
-        ? `Quay ${count} thẻ hoàn tất: mở khóa ${newCount} giống cây mới!`
-        : `Quay ${count} thẻ hoàn tất: nhận thẻ trùng để nâng cấp gen.`
+        ? `Quay ${count} thẻ hoàn tất: mở khoá ${newCount} giống cây mới${shardTxt}!`
+        : `Quay ${count} thẻ hoàn tất${shardTxt || ': nhận thẻ trùng để nâng cấp gen'}.`
     );
+  };
+
+  const handleCraftShards = (plantId: string) => {
+    setState((prev) => {
+      const out = craftCardFromShards(prev, plantId);
+      if (!out) return prev;
+      sfx('upgrade');
+      notify(
+        out.isNew
+          ? `Ghép thành công thẻ mới: ${PLANTS[plantId].n}!`
+          : `Ghép thành công +1 thẻ trùng ${PLANTS[plantId].n} để nâng gen!`
+      );
+      markDirty();
+      return out.nextState;
+    });
+  };
+
+  const handleBreakthrough = (plantId: string) => {
+    setState((prev) => {
+      const out = performBreakthrough(prev, plantId);
+      if (!out) return prev;
+      sfx('pullMythic');
+      notify(
+        `Đột phá bậc ${out.newLevel}/3 cho ${PLANTS[plantId].n}! Thuộc tính đặc biệt: ${out.specialTrait.name}.`
+      );
+      markDirty();
+      return out.nextState;
+    });
+  };
+
+  const handleEvolution = (plantId: string) => {
+    setState((prev) => {
+      const out = performEvolution(prev, plantId);
+      if (!out) return prev;
+      sfx('pullMythic');
+      notify(`Tiến hoá thành công! ${PLANTS[plantId].n} đạt ${out.newStars}★!`);
+      markDirty();
+      return out.nextState;
+    });
   };
 
   // --- Book & Gene Upgrade Actions ---
@@ -1512,24 +1793,443 @@ export default function App() {
     });
   };
 
-  // --- Crossbreeding Action ---
-  const handleCrossbreed = (parentA: string, parentB: string) => {
+  // --- Crossbreeding, Extraction & Grafting Actions ---
+  const handleCrossbreed = (
+    parentA: string,
+    parentB: string,
+    options?: {
+      parentASpecimenId?: string;
+      parentBSpecimenId?: string;
+      mutationItem?: MutationItemKey | null;
+    }
+  ) => {
     if (parentA === parentB || state.coin < 35 || state.water < 2) return;
-    const outcome = performCrossbreed(state, parentA, parentB);
+    const breederName = activeIdentity?.displayName || 'Nhà làm vườn';
+    const outcome = performCrossbreed(state, parentA, parentB, {
+      ...options,
+      breederName,
+    });
     setState(outcome.nextState);
     setLastBreed({
       resultId: outcome.resultId,
       isNew: outcome.isNew,
       isRecipe: outcome.isRecipe,
       bonusTraitUp: outcome.bonusTraitUp,
+      mutation: outcome.mutation,
+      specimen: outcome.specimen,
     });
     markDirty();
-    sfx(outcome.isRecipe ? 'pullMythic' : 'breed');
+    sfx(outcome.mutation !== 'none' || outcome.isRecipe ? 'pullMythic' : 'breed');
+    const mutTxt = outcome.mutation !== 'none' ? ` · Đột biến ${MUTATIONS[outcome.mutation].name}!` : '';
     notify(
       outcome.isRecipe
-        ? `Lai tạo thành công giống đặc biệt: ${PLANTS[outcome.resultId].n}!`
-        : `Lai giống ra ${PLANTS[outcome.resultId].n} (${outcome.isNew ? 'Thẻ mới!' : 'Thẻ trùng +1'}).`
+        ? `Lai tạo thành công giống đặc biệt: ${PLANTS[outcome.resultId].n}${mutTxt}`
+        : `Lai giống ra ${outcome.specimen.nickname}${mutTxt}`
     );
+  };
+
+  const handleExtractGene = (payload: {
+    sourceSpecies: string;
+    kind: GeneExtract['kind'];
+    traitIdx?: number;
+    mutation?: MutationKey;
+    leafHue?: number;
+    power: number;
+  }) => {
+    setState((prev) => {
+      if (prev.coin < 40 || prev.essence < 12) return prev;
+      const ext: GeneExtract = {
+        id: `ext-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        sourceSpecies: payload.sourceSpecies,
+        sourceName: PLANTS[payload.sourceSpecies]?.n || 'Cây quý',
+        kind: payload.kind,
+        traitIdx: payload.traitIdx,
+        mutation: payload.mutation,
+        leafHue: payload.leafHue,
+        power: payload.power,
+        createdAt: Date.now(),
+      };
+      sfx('upgrade');
+      notify('Đã chiết xuất thành công 1 Ống gen mới vào kho phòng thí nghiệm!');
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - 40,
+        essence: prev.essence - 12,
+        geneExtracts: [ext, ...(prev.geneExtracts || [])].slice(0, 40),
+      };
+    });
+  };
+
+  const handleGraftGene = (extractId: string, targetSpecimenId: string) => {
+    setState((prev) => {
+      if (prev.coin < 30 || prev.essence < 8) return prev;
+      const ext = (prev.geneExtracts || []).find((e) => e.id === extractId);
+      const spec = (prev.specimens || []).find((s) => s.id === targetSpecimenId);
+      if (!ext || !spec) return prev;
+
+      const chance = Math.min(96, 76 + getPollinatorBonus(prev).inheritPct);
+      const ok = Math.random() * 100 < chance;
+      const geneExtracts = (prev.geneExtracts || []).filter((e) => e.id !== extractId);
+
+      if (!ok) {
+        sfx('wrong');
+        notify('Cấy ghép chưa tương thích lần này — thử thêm ong/bướm hỗ trợ nhé!');
+        markDirty();
+        return {
+          ...prev,
+          coin: prev.coin - 30,
+          essence: prev.essence - 8,
+          geneExtracts,
+        };
+      }
+
+      const specimens = prev.specimens.map((item) => {
+        if (item.id !== targetSpecimenId) return item;
+        const nextTraits = [...item.traits] as TraitLevels;
+        let nextMut = item.mutation;
+        let nextHue = item.leafHue;
+        if (ext.kind === 'trait' && ext.traitIdx !== undefined) {
+          nextTraits[ext.traitIdx] = Math.min(5, nextTraits[ext.traitIdx] + 1);
+        } else if (ext.kind === 'mutation' && ext.mutation) {
+          nextMut = ext.mutation;
+        } else if (ext.kind === 'leaf_tint' && ext.leafHue !== undefined) {
+          nextHue = ext.leafHue;
+        }
+        return {
+          ...item,
+          traits: nextTraits,
+          mutation: nextMut,
+          leafHue: nextHue,
+          mutationRate: Math.min(100, item.mutationRate + (ext.kind === 'mutation' ? 18 : 6)),
+        };
+      });
+
+      sfx('pullRare');
+      notify(`Cấy ghép gen thành công vào ${spec.nickname}!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - 30,
+        essence: prev.essence - 8,
+        geneExtracts,
+        specimens,
+      };
+    });
+  };
+
+  // --- Seed Market (Local Simulation) ---
+  const handleBuyNpcSeedOffer = (offer: SeedListing) => {
+    setState((prev) => {
+      if (offer.sold || prev.coin < offer.price) return prev;
+      const spec = offer.specimen;
+      const lv = prev.lv[spec.speciesId] ? prev.lv : { ...prev.lv, [spec.speciesId]: [0, 0, 0, 0, 0, 0, 0, 0] as TraitLevels };
+      sfx('coin');
+      notify(`Đã mua gói hạt ${spec.nickname} (lai bởi ${spec.breederName})!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - offer.price,
+        lv,
+        specimens: [spec, ...(prev.specimens || [])].slice(0, 50),
+        npcSeedOffers: prev.npcSeedOffers.map((o) => (o.id === offer.id ? { ...o, sold: true } : o)),
+      };
+    });
+  };
+
+  const handleListSpecimen = (specimenId: string, price: number) => {
+    setState((prev) => {
+      const spec = prev.specimens.find((s) => s.id === specimenId);
+      if (!spec || spec.listed || spec.isLegacy || spec.inAuction) return prev;
+      const listing: SeedListing = {
+        id: `list-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        sellerName: spec.breederName,
+        isPlayer: true,
+        specimen: spec,
+        price,
+        createdDay: prev.day,
+        sold: false,
+      };
+      sfx('click');
+      notify(`Đã đóng gói & đăng bán ${spec.nickname} giá ${price} xu.`);
+      markDirty();
+      return {
+        ...prev,
+        specimens: prev.specimens.map((s) => (s.id === specimenId ? { ...s, listed: true } : s)),
+        seedListings: [listing, ...(prev.seedListings || [])].slice(0, 20),
+      };
+    });
+  };
+
+  const handleQuickSellSpecimen = (specimenId: string, price: number) => {
+    setState((prev) => {
+      const spec = prev.specimens.find((s) => s.id === specimenId);
+      if (!spec || spec.listed || spec.isLegacy || spec.inAuction) return prev;
+      sfx('coin');
+      notify(`Đã bán nhanh hạt ${spec.nickname} cho thương lái: +${price} xu!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin + price,
+        specimens: prev.specimens.filter((s) => s.id !== specimenId),
+        stats: {
+          ...prev.stats,
+          totalCoinEarned: prev.stats.totalCoinEarned + price,
+          totalSold: prev.stats.totalSold + 1,
+        },
+      };
+    });
+  };
+
+  const handleClaimListing = (listingId: string) => {
+    setState((prev) => {
+      const listing = prev.seedListings.find((l) => l.id === listingId && l.sold);
+      if (!listing) return prev;
+      const gain = listing.soldCoin || listing.price;
+      sfx('coin');
+      notify(`Nhận +${gain} xu từ gói hạt giống ${listing.specimen.nickname}!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin + gain,
+        seedListings: prev.seedListings.filter((l) => l.id !== listingId),
+        specimens: prev.specimens.filter((s) => s.id !== listing.specimen.id),
+        stats: {
+          ...prev.stats,
+          totalCoinEarned: prev.stats.totalCoinEarned + gain,
+          totalSold: prev.stats.totalSold + 1,
+        },
+      };
+    });
+  };
+
+  const handleCancelListing = (listingId: string) => {
+    setState((prev) => {
+      const listing = prev.seedListings.find((l) => l.id === listingId && !l.sold);
+      if (!listing) return prev;
+      sfx('click');
+      notify(`Đã rút gói hạt ${listing.specimen.nickname} về vườn.`);
+      markDirty();
+      return {
+        ...prev,
+        seedListings: prev.seedListings.filter((l) => l.id !== listingId),
+        specimens: prev.specimens.map((s) => (s.id === listing.specimen.id ? { ...s, listed: false } : s)),
+      };
+    });
+  };
+
+  // --- Exhibition & Auction Actions ---
+  const handleEnterExhibition = (specimenId: string) => {
+    setState((prev) => {
+      if (prev.exhibition.enteredToday) return prev;
+      const spec = prev.specimens.find((s) => s.id === specimenId);
+      if (!spec) return prev;
+      const theme = getDailyExhibitionTheme(prev.day);
+      const { total } = evaluateExhibitionScore(spec, theme.id);
+      const rivals = generateExhibitionRivals(prev.day, theme.id);
+      const playerEntry = {
+        rank: 0,
+        ownerName: activeIdentity?.displayName || 'Bạn',
+        plantName: PLANTS[spec.speciesId]?.n || 'Cây quý',
+        speciesId: spec.speciesId,
+        mutation: spec.mutation,
+        generation: spec.generation,
+        score: total,
+        isPlayer: true,
+      };
+      const ranked = [...rivals, playerEntry]
+        .sort((a, b) => b.score - a.score)
+        .map((e, i) => ({ ...e, rank: i + 1 }));
+      const myRank = ranked.find((e) => e.isPlayer)?.rank || 5;
+
+      let next: GameState = {
+        ...prev,
+        exhibition: {
+          ...prev.exhibition,
+          enteredToday: true,
+          lastEntries: ranked,
+          lastRank: myRank,
+          trophies: prev.exhibition.trophies + (myRank === 1 ? 1 : 0),
+        },
+      };
+      if (myRank === 1) {
+        next = addResource(next, 'coin', 200);
+        next = addResource(next, 'tk', 2);
+        next = addResource(next, 'crystal_dew', 1);
+        sfx('pullMythic');
+        notify(`Vô địch triển lãm (${total} đ)! Nhận 1 Cúp, 200 xu, 2 vé quay & 1 Tinh Thể Sương!`);
+      } else if (myRank === 2) {
+        next = addResource(next, 'coin', 120);
+        next = addResource(next, 'tk', 1);
+        sfx('pullRare');
+        notify(`Á quân triển lãm Hạng #2 (${total} đ)! Nhận 120 xu và 1 vé quay.`);
+      } else if (myRank === 3) {
+        next = addResource(next, 'coin', 80);
+        next = addResource(next, 'essence', 20);
+        sfx('match');
+        notify(`Hạng #3 triển lãm (${total} đ)! Nhận 80 xu và 20 tinh chất.`);
+      } else {
+        next = addResource(next, 'coin', 35);
+        sfx('click');
+        notify(`Dự thi Hạng #${myRank} (${total} đ). Tặng 35 xu khuyến khích!`);
+      }
+      markDirty();
+      return next;
+    });
+  };
+
+  const handleStartAuction = (specimenId: string) => {
+    setState((prev) => {
+      const spec = prev.specimens.find((s) => s.id === specimenId);
+      if (!spec || spec.listed || spec.isLegacy || prev.exhibition.auction) return prev;
+      const startBid = Math.round(getSpecimenPrice(spec) * 0.9);
+      sfx('click');
+      notify(`Đã đưa ${spec.nickname} lên sàn đấu giá (khởi điểm ${startBid} xu).`);
+      markDirty();
+      return {
+        ...prev,
+        specimens: prev.specimens.map((s) => (s.id === specimenId ? { ...s, inAuction: true } : s)),
+        exhibition: {
+          ...prev.exhibition,
+          auction: {
+            specimenId,
+            currentBid: startBid,
+            round: 0,
+            maxRounds: 4,
+            highestBidder: 'Giá khởi điểm',
+            bids: [],
+            status: 'active',
+          },
+        },
+      };
+    });
+  };
+
+  const handleNextBid = () => {
+    setState((prev) => {
+      const auc = prev.exhibition.auction;
+      if (!auc || auc.round >= auc.maxRounds) return prev;
+      const bidder = COLLECTOR_NAMES[Math.floor(Math.random() * COLLECTOR_NAMES.length)];
+      const bump = 1.12 + Math.random() * 0.16;
+      const nextAmount = Math.round(auc.currentBid * bump);
+      const notes = [
+        'Rất thích bộ gen thuần chủng này!',
+        'Trả thêm để bổ sung vào bộ sưu tập quý.',
+        'Cây đẹp quá, nhất định phải đấu thắng!',
+        'Sẵn sàng chi mạnh cho biến thể hiếm.',
+      ];
+      sfx('coin');
+      markDirty();
+      return {
+        ...prev,
+        exhibition: {
+          ...prev.exhibition,
+          auction: {
+            ...auc,
+            round: auc.round + 1,
+            currentBid: nextAmount,
+            highestBidder: bidder,
+            bids: [
+              { bidder, amount: nextAmount, note: notes[Math.floor(Math.random() * notes.length)] },
+              ...auc.bids,
+            ],
+          },
+        },
+      };
+    });
+  };
+
+  const handleAcceptAuction = () => {
+    setState((prev) => {
+      const auc = prev.exhibition.auction;
+      if (!auc) return prev;
+      sfx('harvest');
+      notify(`Chốt đấu giá thành công với ${auc.highestBidder}: +${auc.currentBid} xu!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin + auc.currentBid,
+        specimens: prev.specimens.filter((s) => s.id !== auc.specimenId),
+        exhibition: { ...prev.exhibition, auction: null },
+        stats: {
+          ...prev.stats,
+          totalCoinEarned: prev.stats.totalCoinEarned + auc.currentBid,
+          totalSold: prev.stats.totalSold + 1,
+        },
+      };
+    });
+  };
+
+  const handleCancelAuction = () => {
+    setState((prev) => {
+      const auc = prev.exhibition.auction;
+      if (!auc) return prev;
+      sfx('click');
+      notify('Đã hủy phiên đấu giá và đưa cây về lại bộ sưu tập.');
+      markDirty();
+      return {
+        ...prev,
+        specimens: prev.specimens.map((s) => (s.id === auc.specimenId ? { ...s, inAuction: false } : s)),
+        exhibition: { ...prev.exhibition, auction: null },
+      };
+    });
+  };
+
+  // --- Legacy Sanctuary & Ecosystem Restoration Actions ---
+  const handleArchiveLegacy = (specimenId: string) => {
+    setState((prev) => {
+      if ((prev.legacyPlants || []).length >= MAX_LEGACY_SLOTS) return prev;
+      const spec = prev.specimens.find((s) => s.id === specimenId);
+      if (!spec || spec.isLegacy || spec.listed || spec.inAuction) return prev;
+      const buffKinds: LegacyPlantEntry['buffKind'][] = ['growth', 'mutation', 'moist', 'resist', 'sell'];
+      const buffKind =
+        spec.mutation === 'luminous'
+          ? 'mutation'
+          : spec.mutation === 'crystal'
+            ? 'moist'
+            : spec.mutation === 'ancient'
+              ? 'sell'
+              : buffKinds[(prev.legacyPlants?.length || 0) % buffKinds.length];
+      const buffValue = 5 + Math.min(10, Math.floor(PLANTS[spec.speciesId].tier * 1.5 + spec.generation));
+      const entry: LegacyPlantEntry = {
+        id: `leg-${Date.now()}`,
+        specimenId: spec.id,
+        speciesId: spec.speciesId,
+        name: spec.nickname,
+        generation: spec.generation,
+        mutation: spec.mutation,
+        leafHue: spec.leafHue,
+        breederName: spec.breederName,
+        buffKind,
+        buffValue,
+        archivedAt: Date.now(),
+      };
+      sfx('pullMythic');
+      notify(`Đã phong ${spec.nickname} làm Cây Di Sản! Toàn vườn nhận +${buffValue}% buff vĩnh viễn.`);
+      markDirty();
+      return {
+        ...prev,
+        specimens: prev.specimens.map((s) => (s.id === specimenId ? { ...s, isLegacy: true } : s)),
+        legacyPlants: [...(prev.legacyPlants || []), entry],
+      };
+    });
+  };
+
+  const handleCompleteRestoration = (zone: RestorationZoneDef, matchLabel: string) => {
+    setState((prev) => {
+      if ((prev.restorationDone || []).includes(zone.id)) return prev;
+      let next: GameState = {
+        ...prev,
+        restorationDone: [...(prev.restorationDone || []), zone.id],
+      };
+      Object.entries(zone.reward).forEach(([k, val]) => {
+        next = addResource(next, k as ResourceKey, val || 0);
+      });
+      sfx('pullMythic');
+      notify(`Đã phục hồi thành công ${zone.title} bằng ${matchLabel}! Nhận trọn bộ phần thưởng sinh thái.`);
+      markDirty();
+      return next;
+    });
   };
 
   // --- Market & Book Stall Actions ---
@@ -1707,11 +2407,19 @@ export default function App() {
       ? Moon
       : weather === 'mua'
         ? CloudRain
-        : weather === 'may'
-          ? Cloud
-          : weather === 'gat'
-            ? Flame
-            : Sun;
+        : weather === 'mua_nhe'
+          ? CloudDrizzle
+          : weather === 'suong_mu'
+            ? CloudFog
+            : weather === 'gio_mat'
+              ? Wind
+              : weather === 'may'
+                ? Cloud
+                : weather === 'nang_nhe'
+                  ? CloudSun
+                  : weather === 'gat'
+                    ? Flame
+                    : Sun;
 
   const topNavItems: Array<{ view: ViewKey; label: string }> = [
     { view: 'home', label: 'Trang chủ' },
@@ -1721,13 +2429,24 @@ export default function App() {
     { view: 'market', label: 'Chợ quê' },
   ];
 
+  const secondaryNavItems: Array<{ view: ViewKey; label: string; icon: React.ReactNode }> = [
+    { view: 'gene', label: 'Lai giống', icon: <Dna className="w-4 h-4" /> },
+    { view: 'mix', label: 'Ủ phân', icon: <FlaskConical className="w-4 h-4" /> },
+    { view: 'task', label: 'Nhiệm vụ', icon: <ClipboardCheck className="w-4 h-4" /> },
+    { view: 'seed_market', label: 'Chợ F1', icon: <ShoppingBag className="w-4 h-4" /> },
+    { view: 'exhibition', label: 'Hội chợ', icon: <Trophy className="w-4 h-4" /> },
+    { view: 'sanctuary', label: 'Bảo tồn', icon: <ShieldCheck className="w-4 h-4" /> },
+    { view: 'guide', label: 'Sách chăm', icon: <Award className="w-4 h-4" /> },
+    { view: 'puzzle', label: 'Giải đố', icon: <Puzzle className="w-4 h-4" /> },
+    { view: 'help', label: 'Cài đặt', icon: <HelpCircle className="w-4 h-4" /> },
+  ];
+
   const mobileNavItems: Array<{ view: ViewKey; label: string; icon: React.ReactNode }> = [
     { view: 'home', label: 'Trang chủ', icon: <Home className="w-5 h-5" /> },
     { view: 'garden', label: 'Vườn', icon: <Sprout className="w-5 h-5" /> },
-    { view: 'gacha', label: 'Quay thẻ', icon: <Sparkles className="w-5 h-5" /> },
+    { view: 'gacha', label: 'Quay', icon: <Sparkles className="w-5 h-5" /> },
     { view: 'book', label: 'Sổ cây', icon: <BookOpen className="w-5 h-5" /> },
     { view: 'market', label: 'Chợ', icon: <ShoppingBasket className="w-5 h-5" /> },
-    { view: 'shop', label: 'Cửa hàng', icon: <Store className="w-5 h-5" /> },
   ];
 
   const isActiveNav = (target: ViewKey) =>
@@ -1831,6 +2550,29 @@ export default function App() {
         </div>
       </div>
 
+      {/* Quick Secondary Area Ribbon (non-sticky, single-line desktop/tablet polish) */}
+      <div className="hidden md:block bg-[var(--paper)]/60 border-b border-[var(--line)]/70">
+        <div className="max-w-6xl mx-auto px-4 py-1.5 flex items-center gap-1 overflow-x-auto">
+          {secondaryNavItems.map((item) => {
+            const active = view === item.view;
+            return (
+              <button
+                key={item.view}
+                onClick={() => navigate(item.view)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--green)] text-white'
+                    : 'text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--paper-alt)]'
+                }`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-5 pb-24 md:pb-12 space-y-4">
         {/* Live Toast Status Message */}
@@ -1890,6 +2632,8 @@ export default function App() {
             onUnlockPlot={handleUnlockPlot}
             onUpdateAfk={handleUpdateAfk}
             onCureThreat={handleCureThreat}
+            onCureAllThreats={handleCureAllThreats}
+            onQuickSowCompatible={handleQuickSowCompatible}
             onAdoptHelper={handleAdoptHelper}
             onNavigate={navigate}
           />
@@ -1915,6 +2659,7 @@ export default function App() {
             onFeedBag={handleFeedBag}
             onFeedUniversal={handleFeedUniversal}
             onUseBoost={handleUseBoost}
+            onUseFertilizer={handleUseFertilizer}
             onCureThreat={handleCureThreat}
             onGoMix={() => navigate('mix')}
           />
@@ -1947,6 +2692,7 @@ export default function App() {
           <MixView
             state={state}
             onCompost={handleCompost}
+            onCraftFertilizer={handleCraftFertilizer}
             onSpeedUpBag={handleSpeedUpBag}
             onDiscardBag={handleDiscardBag}
           />
@@ -1957,6 +2703,7 @@ export default function App() {
             state={state}
             lastResults={lastGachaResults}
             onRoll={handleRollGacha}
+            onCraftShards={handleCraftShards}
             onNavigate={navigate}
           />
         )}
@@ -1967,14 +2714,54 @@ export default function App() {
             onUpgradeTrait={handleUpgradeTrait}
             onRecycleDup={handleRecycleDup}
             onQuickSow={handleQuickSowFromBook}
+            onCraftShards={handleCraftShards}
+            onBreakthrough={handleBreakthrough}
+            onEvolution={handleEvolution}
           />
         )}
 
         {view === 'gene' && (
           <GeneLabView
             state={state}
+            breederName={activeIdentity?.displayName || 'Nhà làm vườn'}
             lastBreed={lastBreed}
             onBreed={handleCrossbreed}
+            onExtractGene={handleExtractGene}
+            onGraftGene={handleGraftGene}
+            onNavigate={navigate}
+          />
+        )}
+
+        {view === 'seed_market' && (
+          <SeedMarketView
+            state={state}
+            breederName={activeIdentity?.displayName || 'Nhà làm vườn'}
+            onBuyNpcOffer={handleBuyNpcSeedOffer}
+            onListSpecimen={handleListSpecimen}
+            onClaimListing={handleClaimListing}
+            onCancelListing={handleCancelListing}
+            onQuickSellSpecimen={handleQuickSellSpecimen}
+            onNavigate={navigate}
+          />
+        )}
+
+        {view === 'exhibition' && (
+          <ExhibitionView
+            state={state}
+            onEnterExhibition={handleEnterExhibition}
+            onStartAuction={handleStartAuction}
+            onNextBid={handleNextBid}
+            onAcceptAuction={handleAcceptAuction}
+            onCancelAuction={handleCancelAuction}
+            onNavigate={navigate}
+          />
+        )}
+
+        {view === 'sanctuary' && (
+          <SanctuaryView
+            state={state}
+            onArchiveLegacy={handleArchiveLegacy}
+            onCompleteRestoration={handleCompleteRestoration}
             onNavigate={navigate}
           />
         )}
@@ -2049,7 +2836,70 @@ export default function App() {
             </button>
           );
         })}
+        <button
+          onClick={() => setMoreMenuOpen((v) => !v)}
+          className={`flex-1 min-w-0 py-1 px-0.5 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+            moreMenuOpen || secondaryNavItems.some((s) => s.view === view) || view === 'shop'
+              ? 'bg-[var(--paper)] text-[var(--ink)]'
+              : 'text-amber-50/90'
+          }`}
+          aria-label="Mở thêm khu vực"
+        >
+          <Grid2x2 className="w-5 h-5" />
+          <span className="truncate max-w-full">Thêm</span>
+        </button>
       </nav>
+
+      {/* Mobile Secondary Areas Drawer */}
+      {moreMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/45 flex items-end"
+          onClick={() => setMoreMenuOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-2xl bg-[var(--paper)] border-t-4 border-[var(--wood)] p-4 pb-[calc(18px+env(safe-area-inset-bottom,0px))] space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-[var(--ink)]">Các khu vực khác</h3>
+              <button
+                onClick={() => setMoreMenuOpen(false)}
+                className="p-1.5 rounded-lg bg-[var(--paper-alt)] text-[var(--mut)] cursor-pointer"
+                aria-label="Đóng menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                onClick={() => navigate('shop')}
+                className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center gap-1.5 cursor-pointer ${
+                  view === 'shop'
+                    ? 'bg-[var(--green)] text-white border-[var(--green)]'
+                    : 'bg-[var(--paper-alt)] text-[var(--ink)] border-[var(--line)]'
+                }`}
+              >
+                <Store className="w-4 h-4" />
+                <span>Cửa hàng</span>
+              </button>
+              {secondaryNavItems.map((item) => (
+                <button
+                  key={item.view}
+                  onClick={() => navigate(item.view)}
+                  className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center gap-1.5 cursor-pointer ${
+                    view === item.view
+                      ? 'bg-[var(--green)] text-white border-[var(--green)]'
+                      : 'bg-[var(--paper-alt)] text-[var(--ink)] border-[var(--line)]'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate max-w-full">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Personal Account Modal (loaded only when opened) */}
       {accountOpen && (

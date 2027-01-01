@@ -104,6 +104,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_riddle', category: 'Nhiệm vụ', title: 'Bậc thầy nhìn bóng', metric: (s) => s.stats.totalRiddleRight, unit: 'câu', baseTarget: 2, stepGrowth: 2, rewardBase: { water: 6, coin: 35 } },
   { id: 'ach_npk', category: 'Nhiệm vụ', title: 'Chuyên gia tỉ lệ NPK', metric: (s) => s.stats.totalNpkRight, unit: 'câu', baseTarget: 2, stepGrowth: 2, rewardBase: { co: 2, xuong: 2, chuoi: 2 } },
   { id: 'ach_pstreak', category: 'Nhiệm vụ', title: 'Chuỗi giải đố thần tốc', metric: (s) => s.stats.maxPuzzleStreak, unit: 'câu', baseTarget: 3, stepGrowth: 1.8, rewardBase: { tk: 2, universal: 1 } },
+
+  // --- TIẾN HOÁ & VĨNH HẰNG (16) ---
+  { id: 'ach_tier6', category: 'Tiến hoá', title: 'Người giữ giống Vĩnh Hằng', metric: (s) => countOwnedByTier(s, 6), unit: 'loài', baseTarget: 1, stepGrowth: 1.6, rewardBase: { tk: 5, ether_dew: 1, essence: 150 } },
+  { id: 'ach_owned_200', category: 'Tiến hoá', title: 'Đại bách khoa thực vật', metric: (s) => Object.keys(s.lv).length, unit: 'loài', baseTarget: 120, stepGrowth: 1.35, rewardBase: { tk: 4, star_sap: 2, chrono_shard: 1 } },
+  { id: 'ach_shard_earn', category: 'Tiến hoá', title: 'Thợ gom mảnh thẻ', metric: (s) => s.stats.totalShardsEarned || 0, unit: 'mảnh', baseTarget: 4, stepGrowth: 2.1, rewardBase: { tk: 2, essence: 35 } },
+  { id: 'ach_shard_craft', category: 'Tiến hoá', title: 'Bậc thầy ghép thẻ', metric: (s) => s.stats.totalShardsCrafted || 0, unit: 'thẻ', baseTarget: 1, stepGrowth: 2, rewardBase: { tk: 3, star_sap: 1 } },
+  { id: 'ach_gene_40', category: 'Tiến hoá', title: 'Hoàn mỹ gen 40/40', metric: (s) => Object.values(s.lv).filter((arr) => arr.reduce((a, b) => a + b, 0) >= 40).length, unit: 'loài', baseTarget: 1, stepGrowth: 1.8, rewardBase: { star_sap: 2, chrono_shard: 1, essence: 80 } },
+  { id: 'ach_breakthrough', category: 'Tiến hoá', title: 'Khai mở Đột phá', metric: (s) => s.stats.totalBreakthrough || 0, unit: 'lần', baseTarget: 1, stepGrowth: 2, rewardBase: { star_sap: 2, tk: 2, coin: 120 } },
+  { id: 'ach_bt_max', category: 'Tiến hoá', title: 'Đỉnh cao 3 lần Đột phá', metric: (s) => Object.values(s.breakthrough || {}).filter((v) => v >= 3).length, unit: 'loài', baseTarget: 1, stepGrowth: 1.8, rewardBase: { chrono_shard: 2, ether_dew: 1, tk: 3 } },
+  { id: 'ach_evolution', category: 'Tiến hoá', title: 'Ánh sao Tiến hoá', metric: (s) => s.stats.totalEvolution || 0, unit: 'sao', baseTarget: 1, stepGrowth: 2, rewardBase: { tk: 3, ether_dew: 1, coin: 180 } },
+  { id: 'ach_evo_3star', category: 'Tiến hoá', title: 'Thẻ cây 3 sao', metric: (s) => Object.values(s.evolution || {}).filter((v) => v >= 3).length, unit: 'loài', baseTarget: 1, stepGrowth: 1.8, rewardBase: { ether_dew: 2, tk: 4 } },
+  { id: 'ach_evo_5star', category: 'Tiến hoá', title: 'Huyền thoại 5 sao', metric: (s) => Object.values(s.evolution || {}).filter((v) => v >= 5).length, unit: 'loài', baseTarget: 1, stepGrowth: 1.6, rewardBase: { ether_dew: 3, chrono_shard: 3, tk: 6 } },
+  { id: 'ach_special_fert', category: 'Tiến hoá', title: 'Kỹ sư phân bón đa hệ', metric: (s) => s.stats.totalSpecialFertUsed || 0, unit: 'lần', baseTarget: 2, stepGrowth: 2.1, rewardBase: { mineral_dust: 3, star_sap: 1 } },
+  { id: 'ach_compat_harvest', category: 'Tiến hoá', title: 'Thuận thiên thời tiết', metric: (s) => s.stats.totalCompatHarvest || 0, unit: 'cây', baseTarget: 3, stepGrowth: 2, rewardBase: { coin: 70, mineral_dust: 2, star_sap: 1 } },
+  { id: 'ach_plot_12', category: 'Tiến hoá', title: 'Trang trại 12 luống đất', metric: (s) => s.plots.length, unit: 'ô', baseTarget: 10, stepGrowth: 1.15, rewardBase: { tk: 3, coin: 160, star_sap: 2 } },
+  { id: 'ach_legacy_count', category: 'Tiến hoá', title: 'Bảo tàng Cây Di Sản', metric: (s) => (s.legacyPlants || []).length, unit: 'cây', baseTarget: 1, stepGrowth: 1.7, rewardBase: { ether_dew: 1, tk: 3, essence: 90 } },
+  { id: 'ach_restore_zones', category: 'Tiến hoá', title: 'Người giải cứu hệ sinh thái', metric: (s) => (s.restorationDone || []).length, unit: 'vùng', baseTarget: 1, stepGrowth: 1.6, rewardBase: { star_sap: 2, chrono_shard: 1, tk: 3 } },
+  { id: 'ach_exhibition_trophy', category: 'Tiến hoá', title: 'Quán quân hội chợ', metric: (s) => s.exhibition?.trophies || 0, unit: 'cúp', baseTarget: 1, stepGrowth: 2, rewardBase: { chrono_shard: 2, tk: 3, coin: 200 } },
 ];
 
 export function getAchievementTarget(def: AchievementDef, tierDone: number): number {

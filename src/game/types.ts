@@ -1,8 +1,36 @@
 export type MaterialKey = 'co' | 'xuong' | 'chuoi';
 
-export type ResourceKey = 'coin' | 'tk' | 'water' | 'essence' | 'universal' | 'boost' | MaterialKey;
+export type MutationItemKey = 'moon_dust' | 'crystal_dew' | 'ancient_compost';
 
-export type WeatherKey = 'nang' | 'may' | 'mua' | 'gat';
+export type SpecialMaterialKey = 'star_sap' | 'chrono_shard' | 'ether_dew' | 'mineral_dust';
+
+export type FertilizerKey = 'chem_fast' | 'bio_shield' | 'mineral_gold' | 'organic_prime';
+
+export type ResourceKey =
+  | 'coin'
+  | 'tk'
+  | 'water'
+  | 'essence'
+  | 'universal'
+  | 'boost'
+  | MaterialKey
+  | MutationItemKey
+  | SpecialMaterialKey
+  | FertilizerKey;
+
+export type WeatherKey =
+  | 'nang'
+  | 'nang_nhe'
+  | 'may'
+  | 'gio_mat'
+  | 'suong_mu'
+  | 'mua_nhe'
+  | 'mua'
+  | 'gat';
+
+export type WeatherCompatLevel = 'ideal' | 'good' | 'normal' | 'harsh';
+
+export type MutationKey = 'none' | 'luminous' | 'crystal' | 'ancient';
 
 export type ViewKey =
   | 'home'
@@ -17,6 +45,9 @@ export type ViewKey =
   | 'market'
   | 'shop'
   | 'gene'
+  | 'seed_market'
+  | 'exhibition'
+  | 'sanctuary'
   | 'guide'
   | 'help';
 
@@ -36,7 +67,9 @@ export interface PlantDef {
   water: number; // moisture loss multiplier
   mix: Record<MaterialKey, number>;
   tip: string;
-  tier: number; // 0..5
+  tier: number; // 0..6 (6 = Vĩnh Hằng)
+  preferredWeathers?: WeatherKey[];
+  harshWeathers?: WeatherKey[];
   variantOf?: string;
   variantColor?: string;
   variantSwaps?: Array<[string, string]>;
@@ -76,6 +109,7 @@ export type HelperKey =
   | 'chim_se'
   | 'bo_rua'
   | 'ong_mat'
+  | 'buom_phan'
   | 'ech_xanh'
   | 'cu_meo';
 
@@ -116,12 +150,45 @@ export interface PlotState {
   moist: number; // 0..100
   fed: number; // S.t when last fed
   threat?: PlotThreatState | null;
+  specimenId?: string;
+  mutation?: MutationKey;
+  leafHue?: number;
 }
 
 export interface CompostBag {
   id: string;
   r: Record<MaterialKey, number>;
   ready: number; // S.t when ready
+  kind?: 'npk' | FertilizerKey;
+  label?: string;
+}
+
+export interface FertilizerDef {
+  id: FertilizerKey;
+  name: string;
+  category: 'Hoá học' | 'Sinh học' | 'Khoáng vi lượng' | 'Hữu cơ đặc biệt';
+  color: string;
+  fermentHours: number;
+  growthDays: number;
+  healthGain: number;
+  moistBonus: number;
+  cureThreat?: boolean;
+  dropBonusPct: number;
+  cost: Partial<Record<ResourceKey, number>>;
+  desc: string;
+}
+
+export interface SpecialTraitDef {
+  id: string;
+  name: string;
+  short: string;
+  color: string;
+  desc: string;
+  growthPct: number;
+  sellPct: number;
+  moistSavePct: number;
+  dropPct: number;
+  healthResistPct: number;
 }
 
 export interface PullResult {
@@ -129,6 +196,9 @@ export interface PullResult {
   isNew: boolean;
   tier: number;
   featured?: boolean;
+  isShard?: boolean;
+  shardCount?: number;
+  shardTotal?: number;
   ts: number;
 }
 
@@ -158,6 +228,11 @@ export interface DailyState {
   sellCount?: number;
   mixCount?: number;
   breedCount?: number;
+  shardCraftCount?: number;
+  fertUseCount?: number;
+  compatPlantCount?: number;
+  claimedCraft?: boolean;
+  claimedCompat?: boolean;
 }
 
 export interface WeeklyState {
@@ -169,6 +244,9 @@ export interface WeeklyState {
   mix?: number;
   upgrade?: number;
   orders?: number;
+  shards?: number;
+  specialFert?: number;
+  breakthrough?: number;
   claimed?: Record<string, boolean>;
 }
 
@@ -203,6 +281,12 @@ export interface LifetimeStats {
   maxPuzzleStreak: number;
   totalDaysPlayed: number;
   totalThreatsCured?: number;
+  totalShardsEarned?: number;
+  totalShardsCrafted?: number;
+  totalBreakthrough?: number;
+  totalEvolution?: number;
+  totalSpecialFertUsed?: number;
+  totalCompatHarvest?: number;
 }
 
 export interface AfkState {
@@ -235,11 +319,147 @@ export interface CrossbreedRecord {
   isNew: boolean;
   isRecipe: boolean;
   ts: number;
+  mutation?: MutationKey;
+  specimenId?: string;
+  environment?: string;
+}
+
+export interface MutationDef {
+  id: MutationKey;
+  name: string;
+  short: string;
+  triggerItem?: MutationItemKey;
+  envLabel: string;
+  color: string;
+  priceMult: number;
+  exhibitionBonus: number;
+  desc: string;
+}
+
+export interface PlantSpecimen {
+  id: string;
+  speciesId: string;
+  nickname: string;
+  generation: number; // 1 = F1, 2 = F2...
+  parentAId?: string;
+  parentBId?: string;
+  parentASpecies: string;
+  parentBSpecies: string;
+  breederName: string;
+  mutation: MutationKey;
+  leafHue: number; // -120..120 hue shift from gene grafting
+  traits: TraitLevels;
+  purity: number; // 0..100
+  mutationRate: number; // 0..100
+  environment: string;
+  createdAt: number;
+  isLegacy?: boolean;
+  listed?: boolean;
+  inAuction?: boolean;
+}
+
+export interface GeneExtract {
+  id: string;
+  sourceSpecies: string;
+  sourceName: string;
+  kind: 'trait' | 'mutation' | 'leaf_tint';
+  traitIdx?: number;
+  mutation?: MutationKey;
+  leafHue?: number;
+  power: number; // 1..5
+  createdAt: number;
+}
+
+export interface SeedListing {
+  id: string;
+  sellerName: string;
+  isPlayer: boolean;
+  specimen: PlantSpecimen;
+  price: number;
+  createdDay: number;
+  sold?: boolean;
+  soldCoin?: number;
+}
+
+export interface ExhibitionTheme {
+  id: string;
+  title: string;
+  desc: string;
+  focusLabel: string;
+}
+
+export interface ExhibitionEntry {
+  rank: number;
+  ownerName: string;
+  plantName: string;
+  speciesId: string;
+  mutation: MutationKey;
+  generation: number;
+  score: number;
+  isPlayer: boolean;
+}
+
+export interface AuctionBid {
+  bidder: string;
+  amount: number;
+  note: string;
+}
+
+export interface AuctionState {
+  specimenId: string;
+  currentBid: number;
+  round: number;
+  maxRounds: number;
+  highestBidder: string;
+  bids: AuctionBid[];
+  status: 'active' | 'closed';
+}
+
+export interface ExhibitionState {
+  day: number;
+  themeId: string;
+  enteredToday: boolean;
+  lastEntries: ExhibitionEntry[];
+  lastRank?: number;
+  trophies: number;
+  auction: AuctionState | null;
+}
+
+export interface LegacyPlantEntry {
+  id: string;
+  specimenId?: string;
+  speciesId: string;
+  name: string;
+  generation: number;
+  mutation: MutationKey;
+  leafHue: number;
+  breederName: string;
+  buffKind: 'growth' | 'mutation' | 'moist' | 'sell' | 'resist';
+  buffValue: number; // percentage
+  archivedAt: number;
+}
+
+export interface RestorationZoneDef {
+  id: string;
+  title: string;
+  botanist: string;
+  story: string;
+  requirementLabel: string;
+  minTraitIdx?: number;
+  minTraitLevel?: number;
+  requiredMutation?: MutationKey;
+  minPurity?: number;
+  minTier?: number;
+  reward: Partial<Record<ResourceKey, number>>;
+  colorFrom: string;
+  colorTo: string;
+  doneFrom: string;
+  doneTo: string;
 }
 
 export interface ShopItem {
   id: string;
-  category: 'tickets' | 'care' | 'materials' | 'exchange';
+  category: 'tickets' | 'care' | 'materials' | 'mutation' | 'exchange';
   name: string;
   desc: string;
   cost: Partial<Record<ResourceKey, number>>;
@@ -251,7 +471,7 @@ export type TraitLevels = [number, number, number, number, number, number, numbe
 
 export interface AchievementDef {
   id: string;
-  category: 'Vườn' | 'Gacha' | 'Gen' | 'Kinh tế' | 'Nhiệm vụ';
+  category: 'Vườn' | 'Gacha' | 'Gen' | 'Kinh tế' | 'Nhiệm vụ' | 'Tiến hoá';
   title: string;
   metric: (state: GameState) => number;
   unit: string;
@@ -309,4 +529,21 @@ export interface GameState {
   puzzleStreak: number;
   sound: boolean;
   theme: 'light' | 'dark';
+  // Extended genetics, marketplace, exhibition & long-term goals
+  mutationItems: Record<MutationItemKey, number>;
+  specimens: PlantSpecimen[];
+  geneExtracts: GeneExtract[];
+  seedListings: SeedListing[];
+  npcSeedOffers: SeedListing[];
+  seedShopDay: number;
+  exhibition: ExhibitionState;
+  legacyPlants: LegacyPlantEntry[];
+  restorationDone: string[];
+  // Breakthrough, Evolution, Shards & Specialized Fertilizers
+  shards: Record<string, number>; // speciesId -> shard count (4 = craft 1 full card)
+  breakthrough: Record<string, number>; // speciesId -> 0..3 breakthroughs after genes 40/40
+  evolution: Record<string, number>; // speciesId -> 0..5 stars (requires breakthrough === 3)
+  specialTraits: Record<string, string>; // speciesId -> SpecialTraitDef.id
+  specialMats: Record<SpecialMaterialKey, number>;
+  fertilizers: Record<FertilizerKey, number>;
 }

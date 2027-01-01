@@ -117,6 +117,27 @@ function buildCompactSave(state: GameState): Record<string, unknown> {
     puzzleStreak: state.puzzleStreak,
     sound: state.sound,
     theme: state.theme,
+    mutationItems: state.mutationItems,
+    specimens: (state.specimens || []).slice(0, 30),
+    geneExtracts: (state.geneExtracts || []).slice(0, 24),
+    seedListings: (state.seedListings || []).slice(0, 12),
+    legacyPlants: (state.legacyPlants || []).slice(0, 12),
+    restorationDone: state.restorationDone || [],
+    shards: state.shards || {},
+    breakthrough: state.breakthrough || {},
+    evolution: state.evolution || {},
+    specialTraits: state.specialTraits || {},
+    specialMats: state.specialMats,
+    fertilizers: state.fertilizers,
+    exhibition: {
+      day: state.exhibition.day,
+      themeId: state.exhibition.themeId,
+      enteredToday: state.exhibition.enteredToday,
+      lastEntries: [],
+      lastRank: state.exhibition.lastRank,
+      trophies: state.exhibition.trophies,
+      auction: null,
+    },
   };
 }
 

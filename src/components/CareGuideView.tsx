@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Cloud, CloudRain, Dna, Droplets, Flame, FlaskConical, Lock, Search, ShoppingBasket, Sun } from 'lucide-react';
+import { BookOpen, Cloud, CloudDrizzle, CloudFog, CloudRain, CloudSun, Dna, Droplets, Flame, FlaskConical, Lock, Search, ShoppingBasket, Sun, Wind } from 'lucide-react';
 import {
   BREED_RECIPES,
   CARE_BOOKS,
@@ -48,7 +48,7 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
             Sách hướng dẫn chăm sóc cây ({ownedCount}/3)
           </h2>
           <p className="text-sm text-[var(--mut)]">
-            Tra cứu lịch tưới nước, dự báo thời tiết, công thức phân NPK và bí kíp lai giống cho đủ 150 loài cây.
+            Tra cứu lịch tưới nước, dự báo thời tiết, công thức phân NPK và bí kíp lai giống cho đủ {PLANT_IDS.length} loài cây.
           </p>
         </div>
         {ownedCount < 3 && (
@@ -114,11 +114,19 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
                     const Icon =
                       f.weather === 'mua'
                         ? CloudRain
-                        : f.weather === 'may'
-                          ? Cloud
-                          : f.weather === 'gat'
-                            ? Flame
-                            : Sun;
+                        : f.weather === 'mua_nhe'
+                          ? CloudDrizzle
+                          : f.weather === 'suong_mu'
+                            ? CloudFog
+                            : f.weather === 'gio_mat'
+                              ? Wind
+                              : f.weather === 'may'
+                                ? Cloud
+                                : f.weather === 'nang_nhe'
+                                  ? CloudSun
+                                  : f.weather === 'gat'
+                                    ? Flame
+                                    : Sun;
                     return (
                       <div
                         key={i}
@@ -132,8 +140,8 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
                           {info.name}
                         </div>
                         <div className="text-[11px] text-[var(--mut)] tabular-nums">
-                          {info.dryMult === 0
-                            ? 'Tự tăng độ ẩm +4%/giờ'
+                          {info.rainGain && info.rainGain > 0
+                            ? `Tự tăng độ ẩm +${info.rainGain}%/giờ`
                             : `Tốc độ khô: x${info.dryMult}`}
                         </div>
                       </div>
@@ -145,7 +153,7 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
               <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="font-display font-bold text-lg text-[var(--ink)]">
-                    Nhu cầu tưới nước (150 loài cây)
+                    Nhu cầu tưới nước ({PLANT_IDS.length} loài cây)
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     <div className="relative">
