@@ -171,9 +171,10 @@ export default function App() {
     bonusTraitUp?: number;
   } | null>(null);
 
-  // Account & Cloud Sync state (Firebase Google + Local Username/PIN in memory)
+  // Account & Cloud Sync state (Firebase Google + Local Username/PIN backed by Supabase or browser)
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [localIdentity, setLocalIdentity] = useState<AuthIdentity | null>(null);
+  const [localCloudEnabled, setLocalCloudEnabled] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -220,6 +221,64 @@ export default function App() {
     testFirestoreConnection();
   }, []);
 
+  const syncLocalFromCloud = useCallback(
+    async (token: string, mode: 'loadOrInit' | 'forceDownload' | 'forceUpload') => {
+      try {
+        if (mode === 'forceUpload') {
+          const cur = latestStateRef.current;
+          const resp = await fetch('/api/garden/save', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              saveData: cur,
+              ownedCount: Object.keys(cur.lv).length,
+              coin: cur.coin,
+            }),
+          });
+          if (!resp.ok) throw new Error('upload_failed');
+          setSyncStatus(
+            `Đã lưu lên Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+          );
+          return true;
+        }
+
+        const resp = await fetch('/api/garden/save', {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!resp.ok) throw new Error('download_failed');
+        const data = (await resp.json()) as {
+          save?: { saveData?: Record<string, unknown> } | null;
+        };
+        if (data.save?.saveData) {
+          const { state: synced, afkSummary } = advanceTickWithReport(
+            hydrateState(data.save.saveData)
+          );
+          setState(synced);
+          if (afkSummary) setAfkReport(afkSummary);
+          setSyncStatus(
+            `Đã tải từ Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+          );
+          return true;
+        }
+        if (mode === 'loadOrInit') {
+          return await syncLocalFromCloud(token, 'forceUpload');
+        }
+        setSyncStatus('Chưa có bản lưu trên Supabase');
+        return false;
+      } catch {
+        setSyncStatus('Lỗi đồng bộ Supabase (đã lưu trên máy)');
+        return false;
+      }
+    },
+    []
+  );
+
   // Restore local Username+PIN session from HttpOnly cookie across page reloads
   useEffect(() => {
     let cancelled = false;
@@ -233,10 +292,14 @@ export default function App() {
         (
           data: {
             sessionToken?: string;
+            storageMode?: 'supabase' | 'browser';
             user?: { uid: string; displayName: string; email: string } | null;
           } | null
         ) => {
-          if (cancelled || !data?.user || !data.sessionToken) return;
+          if (cancelled || !data) return;
+          const isCloud = data.storageMode === 'supabase';
+          setLocalCloudEnabled(isCloud);
+          if (!data.user || !data.sessionToken) return;
           const token = data.sessionToken;
           setLocalIdentity({
             provider: 'local',
@@ -245,7 +308,12 @@ export default function App() {
             email: data.user.email,
             getAuthToken: async () => token,
           });
-          setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+          if (isCloud) {
+            setSyncStatus('Đang đồng bộ từ Supabase...');
+            void syncLocalFromCloud(token, 'loadOrInit');
+          } else {
+            setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+          }
         }
       )
       .catch(() => {
@@ -254,7 +322,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [syncLocalFromCloud]);
 
   // Debounced local persistence (avoids synchronous JSON.stringify on every rapid click/tick)
   useEffect(() => {
@@ -372,7 +440,15 @@ export default function App() {
 
   // Debounced cloud auto-save strictly on user actions (not idle ticks)
   useEffect(() => {
-    if (!authReady || !user || dirtyRev === 0) return;
+    if (dirtyRev === 0) return;
+    if (localIdentity && localCloudEnabled) {
+      const timer = window.setTimeout(async () => {
+        const token = await localIdentity.getAuthToken();
+        await syncLocalFromCloud(token, 'forceUpload');
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+    if (!authReady || !user) return;
     const timer = window.setTimeout(async () => {
       try {
         setSyncStatus('Đang lưu đám mây...');
@@ -383,7 +459,7 @@ export default function App() {
       }
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [authReady, user, dirtyRev]);
+  }, [authReady, user, localIdentity, localCloudEnabled, dirtyRev, syncLocalFromCloud]);
 
   // Real-time and fast simulation tick (paused while tab is hidden; catches up on return)
   useEffect(() => {
@@ -455,6 +531,7 @@ export default function App() {
       let data: {
         sessionToken?: string;
         accountToken?: string;
+        storageMode?: 'supabase' | 'browser';
         user?: { uid: string; displayName: string; email: string };
         message?: string;
       } = {};
@@ -475,6 +552,8 @@ export default function App() {
       if (data.accountToken) {
         saveLocalAccountToken(data.user.displayName, data.accountToken);
       }
+      const isCloud = data.storageMode === 'supabase';
+      setLocalCloudEnabled(isCloud);
       const token = data.sessionToken;
       setLocalIdentity({
         provider: 'local',
@@ -483,9 +562,16 @@ export default function App() {
         email: data.user.email,
         getAuthToken: async () => token,
       });
-      setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
-      sfx('match');
-      notify(`Xin chào ${data.user.displayName}! Tài khoản đã được lưu bền & mở khóa MCP.`);
+      if (isCloud) {
+        setSyncStatus('Đang đồng bộ từ Supabase...');
+        await syncLocalFromCloud(token, 'loadOrInit');
+        sfx('match');
+        notify(`Xin chào ${data.user.displayName}! Đã đồng bộ tài khoản & khu vườn từ Supabase.`);
+      } else {
+        setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+        sfx('match');
+        notify(`Xin chào ${data.user.displayName}! Tài khoản đã được lưu bền & mở khóa MCP.`);
+      }
     } catch {
       const msg = 'Không kết nối được máy chủ xác thực nội bộ.';
       setAuthError(msg);
@@ -572,6 +658,15 @@ export default function App() {
   };
 
   const handleUploadCloud = async () => {
+    if (localIdentity && localCloudEnabled) {
+      setAuthBusy(true);
+      setSyncStatus('Đang lưu lên Supabase...');
+      const token = await localIdentity.getAuthToken();
+      const ok = await syncLocalFromCloud(token, 'forceUpload');
+      notify(ok ? 'Đã sao lưu khu vườn lên Supabase.' : 'Không thể lưu lên Supabase lúc này.');
+      setAuthBusy(false);
+      return;
+    }
     if (!user) return;
     setAuthBusy(true);
     setSyncStatus('Đang tải lên đám mây...');
@@ -588,6 +683,15 @@ export default function App() {
   };
 
   const handleDownloadCloud = async () => {
+    if (localIdentity && localCloudEnabled) {
+      setAuthBusy(true);
+      setSyncStatus('Đang tải từ Supabase...');
+      const token = await localIdentity.getAuthToken();
+      const ok = await syncLocalFromCloud(token, 'forceDownload');
+      notify(ok ? 'Đã tải bản lưu khu vườn mới nhất từ Supabase.' : 'Chưa tìm thấy bản lưu nào trên Supabase.');
+      setAuthBusy(false);
+      return;
+    }
     if (!user) return;
     setAuthBusy(true);
     setSyncStatus('Đang tải từ đám mây...');
@@ -1957,6 +2061,7 @@ export default function App() {
             authBusy={authBusy}
             authError={authError}
             syncStatus={syncStatus}
+            cloudSyncAvailable={localCloudEnabled}
             state={state}
             activeView={view}
             onLocalAuth={handleLocalAuth}

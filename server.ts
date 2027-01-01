@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import { createServer as createViteServer } from 'vite';
 import {
   handleCreateLinkToken,
+  handleGardenSave,
   handleLocalAuth,
   handleMcpRequest,
   handleOAuthApprove,
@@ -54,6 +55,11 @@ async function startServer() {
   // Local Username + PIN auth endpoint (GET restores HttpOnly session, POST registers/logs in/logs out)
   app.all('/api/auth/local', (req, res) => {
     void handleLocalAuth(req, res);
+  });
+
+  // Supabase cloud save/load for local Username + PIN accounts
+  app.all('/api/garden/save', (req, res) => {
+    void handleGardenSave(req, res);
   });
 
   // Signed-in user link token endpoint (accepts local session token or Firebase ID token)

@@ -21,6 +21,10 @@
       "destination": "/api/index?route=auth-local"
     },
     {
+      "source": "/api/garden/save",
+      "destination": "/api/index?route=garden-save"
+    },
+    {
       "source": "/api/mcp/link-token",
       "destination": "/api/index?route=link-token"
     },

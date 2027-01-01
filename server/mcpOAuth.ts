@@ -20,6 +20,15 @@ import {
 } from '../src/game/data.ts';
 import { ACHIEVEMENTS } from '../src/game/achievements.ts';
 import { formatRecipe, getWeatherAt, getWeatherForecast, localGameHour } from '../src/game/engine.ts';
+import {
+  dbFindLocalUserByUsername,
+  dbGetGardenSnapshot,
+  dbInsertLocalUser,
+  dbLoadGardenSave,
+  dbUpsertGardenSave,
+  dbUpsertGardenSnapshot,
+  isSupabaseConfigured,
+} from './supabaseStore.ts';
 
 // --- Constants & Ephemeral Bounded Stores ---
 const SCOPES_SUPPORTED = ['catalog:read', 'garden:read'] as const;
@@ -426,11 +435,13 @@ function makeLocalEmail(usernameKey: string): string {
 }
 
 export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const storageMode = isSupabaseConfigured() ? 'supabase' : 'browser';
+
   // Restore active local session from HttpOnly cookie on page reload
   if (req.method === 'GET') {
     const cookieToken = readCookie(req, LOCAL_SESSION_COOKIE);
     if (!cookieToken || !cookieToken.startsWith('vms_')) {
-      sendJson(res, 200, { user: null });
+      sendJson(res, 200, { user: null, storageMode });
       return;
     }
     const parsed = verifyToken<{ uid: string; email: string; name: string }>(cookieToken, 'vms');
@@ -438,7 +449,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       sendJson(
         res,
         200,
-        { user: null },
+        { user: null, storageMode },
         { 'Set-Cookie': buildSessionCookieHeader(req, '', 0) }
       );
       return;
@@ -446,6 +457,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     sendJson(res, 200, {
       sessionToken: cookieToken,
       expiresIn: LOCAL_SESSION_TTL_SEC,
+      storageMode,
       user: {
         uid: parsed.uid,
         displayName: parsed.name || 'Người làm vườn',
@@ -514,28 +526,42 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     .split(',')[0]
     .trim();
   const limitKey = `${usernameKey}:${ipKey}`;
+  const useSupabase = storageMode === 'supabase';
 
   if (mode === 'register') {
-    // Check in-memory cache and optional signed browser vault record
-    let alreadyExists = localUsers.has(usernameKey);
-    if (!alreadyExists && suppliedAccountToken.startsWith('vmu_')) {
-      const existingVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
-      if (existingVault && existingVault.uk === usernameKey) {
-        alreadyExists = true;
+    if (useSupabase) {
+      const found = await dbFindLocalUserByUsername(usernameKey);
+      if (!found.ok) {
+        sendJson(res, 502, {
+          error: 'db_error',
+          message: 'Không kết nối được cơ sở dữ liệu Supabase. Hãy kiểm tra SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY và đã chạy file SQL tạo bảng chưa.',
+        });
+        return;
+      }
+      if (found.user) {
+        sendJson(res, 409, {
+          error: 'username_taken',
+          message: 'Tên người chơi này đã tồn tại trên hệ thống. Hãy chuyển sang tab Đăng nhập.',
+        });
+        return;
+      }
+    } else {
+      let alreadyExists = localUsers.has(usernameKey);
+      if (!alreadyExists && suppliedAccountToken.startsWith('vmu_')) {
+        const existingVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+        if (existingVault && existingVault.uk === usernameKey) {
+          alreadyExists = true;
+        }
+      }
+      if (alreadyExists) {
+        sendJson(res, 409, {
+          error: 'username_taken',
+          message: 'Tên người chơi này đã tồn tại. Hãy chuyển sang tab Đăng nhập.',
+        });
+        return;
       }
     }
-    if (alreadyExists) {
-      sendJson(res, 409, {
-        error: 'username_taken',
-        message: 'Tên người chơi này đã tồn tại. Hãy chuyển sang tab Đăng nhập.',
-      });
-      return;
-    }
-    while (localUsers.size >= MAX_LOCAL_USERS) {
-      const first = localUsers.keys().next().value;
-      if (!first) break;
-      localUsers.delete(first);
-    }
+
     const uid = `local_${crypto.createHash('sha256').update(usernameKey).digest('hex').slice(0, 16)}`;
     const salt = crypto.randomBytes(16).toString('base64url');
     const pinHash = hashPin(pin, salt);
@@ -547,6 +573,30 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       pinHash,
       createdAt: new Date().toISOString(),
     };
+
+    if (useSupabase) {
+      const inserted = await dbInsertLocalUser(record);
+      if (!inserted.ok) {
+        if (inserted.conflict) {
+          sendJson(res, 409, {
+            error: 'username_taken',
+            message: 'Tên người chơi này đã tồn tại trên hệ thống. Hãy chuyển sang tab Đăng nhập.',
+          });
+          return;
+        }
+        sendJson(res, 502, {
+          error: 'db_error',
+          message: 'Không lưu được tài khoản lên Supabase. Hãy kiểm tra cấu hình bảng local_users và khóa bí mật.',
+        });
+        return;
+      }
+    }
+
+    while (localUsers.size >= MAX_LOCAL_USERS) {
+      const first = localUsers.keys().next().value;
+      if (!first) break;
+      localUsers.delete(first);
+    }
     localUsers.set(usernameKey, record);
 
     const email = makeLocalEmail(usernameKey);
@@ -565,6 +615,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       {
         sessionToken,
         accountToken,
+        storageMode,
         expiresIn: LOCAL_SESSION_TTL_SEC,
         user: {
           uid: record.uid,
@@ -586,37 +637,53 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  let existing = localUsers.get(usernameKey);
-  if (!existing && suppliedAccountToken.startsWith('vmu_')) {
-    const verifiedVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
-    if (
-      verifiedVault &&
-      verifiedVault.uk === usernameKey &&
-      typeof verifiedVault.uid === 'string' &&
-      typeof verifiedVault.salt === 'string' &&
-      typeof verifiedVault.hash === 'string'
-    ) {
-      // Re-hydrate in-memory cache from HMAC-verified salted scrypt credential
-      existing = {
-        uid: verifiedVault.uid,
-        usernameKey: verifiedVault.uk,
-        displayName: String(verifiedVault.name || rawName).slice(0, 32),
-        salt: verifiedVault.salt,
-        pinHash: verifiedVault.hash,
-        createdAt: String(verifiedVault.cat || new Date().toISOString()),
-      };
-      while (localUsers.size >= MAX_LOCAL_USERS) {
-        const first = localUsers.keys().next().value;
-        if (!first) break;
-        localUsers.delete(first);
-      }
-      localUsers.set(usernameKey, existing);
-    } else if (!verifiedVault) {
-      sendJson(res, 401, {
-        error: 'vault_key_changed',
-        message: 'Khóa bảo mật máy chủ (MCP_OAUTH_SECRET) đã thay đổi nên thông tin đăng nhập cũ không còn khớp chữ ký. Khu vườn trên trình duyệt vẫn còn nguyên — hãy chọn "Tạo mới" để đặt lại tên & mã PIN.',
+  let existing: LocalUserRecord | undefined;
+
+  if (useSupabase) {
+    const found = await dbFindLocalUserByUsername(usernameKey);
+    if (!found.ok) {
+      sendJson(res, 502, {
+        error: 'db_error',
+        message: 'Không kết nối được cơ sở dữ liệu Supabase lúc này. Vui lòng thử lại sau.',
       });
       return;
+    }
+    if (found.user) {
+      existing = found.user;
+      localUsers.set(usernameKey, existing);
+    }
+  } else {
+    existing = localUsers.get(usernameKey);
+    if (!existing && suppliedAccountToken.startsWith('vmu_')) {
+      const verifiedVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+      if (
+        verifiedVault &&
+        verifiedVault.uk === usernameKey &&
+        typeof verifiedVault.uid === 'string' &&
+        typeof verifiedVault.salt === 'string' &&
+        typeof verifiedVault.hash === 'string'
+      ) {
+        existing = {
+          uid: verifiedVault.uid,
+          usernameKey: verifiedVault.uk,
+          displayName: String(verifiedVault.name || rawName).slice(0, 32),
+          salt: verifiedVault.salt,
+          pinHash: verifiedVault.hash,
+          createdAt: String(verifiedVault.cat || new Date().toISOString()),
+        };
+        while (localUsers.size >= MAX_LOCAL_USERS) {
+          const first = localUsers.keys().next().value;
+          if (!first) break;
+          localUsers.delete(first);
+        }
+        localUsers.set(usernameKey, existing);
+      } else if (!verifiedVault) {
+        sendJson(res, 401, {
+          error: 'vault_key_changed',
+          message: 'Khóa bảo mật máy chủ (MCP_OAUTH_SECRET) đã thay đổi nên thông tin đăng nhập cũ không còn khớp chữ ký. Khu vườn trên trình duyệt vẫn còn nguyên — hãy chọn "Tạo mới" để đặt lại tên & mã PIN.',
+        });
+        return;
+      }
     }
   }
 
@@ -624,7 +691,9 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     recordPinFailure(limitKey);
     sendJson(res, 404, {
       error: 'user_not_found',
-      message: 'Không tìm thấy tài khoản này trên trình duyệt/phiên hiện tại. Hãy chọn "Tạo mới" để đăng ký lại tên & mã PIN (dữ liệu khu vườn vẫn được giữ nguyên trên máy).',
+      message: useSupabase
+        ? 'Không tìm thấy tên người chơi này trong cơ sở dữ liệu. Hãy kiểm tra lại chính tả hoặc chọn "Tạo mới".'
+        : 'Không tìm thấy tài khoản này trên trình duyệt/phiên hiện tại. Hãy chọn "Tạo mới" để đăng ký lại tên & mã PIN (dữ liệu khu vườn vẫn được giữ nguyên trên máy).',
     });
     return;
   }
@@ -656,6 +725,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     {
       sessionToken,
       accountToken,
+      storageMode,
       expiresIn: LOCAL_SESSION_TTL_SEC,
       user: {
         uid: existing.uid,
@@ -665,6 +735,91 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     },
     { 'Set-Cookie': buildSessionCookieHeader(req, sessionToken, LOCAL_SESSION_TTL_SEC) }
   );
+}
+
+// --- Cloud Save / Load for Local (Tên + Mã PIN) Accounts backed by Supabase ---
+export async function handleGardenSave(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    sendJson(res, 503, {
+      error: 'supabase_not_configured',
+      message: 'Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY trên máy chủ.',
+    });
+    return;
+  }
+
+  const authHeader = String(req.headers['authorization'] || '');
+  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const verified = rawToken.startsWith('vms_')
+    ? verifyToken<{ uid: string; email: string; name: string }>(rawToken, 'vms')
+    : null;
+
+  if (!verified?.uid) {
+    sendJson(res, 401, {
+      error: 'unauthorized',
+      message: 'Vui lòng đăng nhập tài khoản Tên + Mã PIN hợp lệ trước.',
+    });
+    return;
+  }
+
+  if (req.method === 'GET') {
+    const loaded = await dbLoadGardenSave(verified.uid);
+    if (!loaded.ok) {
+      sendJson(res, 502, {
+        error: 'db_error',
+        message: 'Không tải được dữ liệu khu vườn từ Supabase.',
+      });
+      return;
+    }
+    sendJson(res, 200, {
+      save: loaded.save
+        ? {
+            saveData: loaded.save.saveData,
+            ownedCount: loaded.save.ownedCount,
+            coin: loaded.save.coin,
+            updatedAt: loaded.save.updatedAt,
+          }
+        : null,
+    });
+    return;
+  }
+
+  if (req.method === 'POST') {
+    let body: Record<string, unknown> = {};
+    try {
+      const raw = await readRawBody(req, 192 * 1024);
+      body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    } catch {
+      sendJson(res, 400, {
+        error: 'invalid_payload',
+        message: 'Dữ liệu khu vườn gửi lên không hợp lệ hoặc vượt giới hạn.',
+      });
+      return;
+    }
+    const saveData = body['saveData'];
+    if (!saveData || typeof saveData !== 'object' || Array.isArray(saveData)) {
+      sendJson(res, 400, { error: 'invalid_save_data', message: 'Thiếu dữ liệu khu vườn.' });
+      return;
+    }
+    const ownedCount = Number(body['ownedCount']) || 0;
+    const coin = Number(body['coin']) || 0;
+    const saved = await dbUpsertGardenSave({
+      uid: verified.uid,
+      saveData: saveData as Record<string, unknown>,
+      ownedCount,
+      coin,
+    });
+    if (!saved.ok) {
+      sendJson(res, 502, {
+        error: 'db_error',
+        message: 'Không lưu được dữ liệu khu vườn lên Supabase.',
+      });
+      return;
+    }
+    sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt });
+    return;
+  }
+
+  sendJson(res, 405, { error: 'method_not_allowed' });
 }
 
 // --- HTTP Response & Body Helpers ---
@@ -1280,7 +1435,7 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
           safeUiSnapshot = body['uiSnapshot'] as Record<string, unknown>;
         }
       }
-      gardenSnapshots.set(verified.uid, {
+      const snapshotRecord: GardenSnapshot = {
         uid: verified.uid,
         email: verified.email,
         displayName: verified.displayName,
@@ -1296,7 +1451,11 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
         streak: Number(snap['streak']) || 0,
         uiSnapshot: safeUiSnapshot,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      gardenSnapshots.set(verified.uid, snapshotRecord);
+      if (isSupabaseConfigured()) {
+        await dbUpsertGardenSnapshot(snapshotRecord);
+      }
     }
   } catch {
     // Snapshot is optional
@@ -1394,11 +1553,11 @@ const MCP_TOOLS = [
   },
 ];
 
-function executeTool(
+async function executeTool(
   name: string,
   args: Record<string, unknown>,
   authCtx: { sc: string; uid: string; email: string; name: string }
-): { content: Array<{ type: 'text'; text: string }>; isError?: boolean } {
+): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
   const scopes = authCtx.sc.split(/\s+/);
 
   if (name === 'list_plants') {
@@ -1576,7 +1735,14 @@ function executeTool(
         ],
       };
     }
-    const snap = gardenSnapshots.get(authCtx.uid);
+    let snap = gardenSnapshots.get(authCtx.uid);
+    if (!snap && isSupabaseConfigured()) {
+      const dbRes = await dbGetGardenSnapshot(authCtx.uid);
+      if (dbRes.ok && dbRes.snapshot) {
+        snap = dbRes.snapshot;
+        gardenSnapshots.set(authCtx.uid, snap);
+      }
+    }
     if (!snap) {
       return {
         content: [
@@ -1678,7 +1844,14 @@ function executeTool(
       ],
     };
 
-    const snap = gardenSnapshots.get(authCtx.uid);
+    let snap = gardenSnapshots.get(authCtx.uid);
+    if (!snap?.uiSnapshot && isSupabaseConfigured()) {
+      const dbRes = await dbGetGardenSnapshot(authCtx.uid);
+      if (dbRes.ok && dbRes.snapshot) {
+        snap = dbRes.snapshot;
+        gardenSnapshots.set(authCtx.uid, snap);
+      }
+    }
     if (!snap?.uiSnapshot) {
       return {
         content: [
@@ -1817,7 +1990,7 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
     const toolArgs = (params['arguments'] && typeof params['arguments'] === 'object'
       ? params['arguments']
       : {}) as Record<string, unknown>;
-    const toolResult = executeTool(toolName, toolArgs, verified);
+    const toolResult = await executeTool(toolName, toolArgs, verified);
     sendJson(res, 200, { jsonrpc: '2.0', id, result: toolResult });
     return;
   }

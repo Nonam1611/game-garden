@@ -24,6 +24,7 @@ interface AccountModalProps {
   authBusy: boolean;
   authError?: string;
   syncStatus: string;
+  cloudSyncAvailable?: boolean;
   state: GameState;
   activeView?: ViewKey;
   onLocalAuth: (mode: 'register' | 'login', username: string, pin: string) => Promise<void>;
@@ -41,6 +42,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   authBusy,
   authError,
   syncStatus,
+  cloudSyncAvailable = false,
   state,
   activeView = 'home',
   onLocalAuth,
@@ -280,7 +282,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {authTab === 'local' ? (
               <form onSubmit={(e) => void handleSubmitLocal(e)} className="space-y-3">
                 <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3 text-xs text-[var(--mut)] leading-relaxed">
-                  Không cần email hay OAuth Firebase. Tài khoản được <strong className="text-[var(--ink)]">giữ đăng nhập 30 ngày &amp; lưu bền trên trình duyệt này</strong> (không mất khi reload hay máy chủ khởi động lại). Muốn sang thiết bị khác, dùng mã <strong>VM1/JSON</strong> hoặc tab <strong>Google (Cloud)</strong>.
+                  {cloudSyncAvailable ? (
+                    <>
+                      Đã bật đồng bộ đám mây! Tạo hoặc đăng nhập bằng <strong className="text-[var(--ink)]">Tên + Mã PIN</strong> để tự động lưu và chơi tiếp trên mọi trình duyệt &amp; thiết bị.
+                    </>
+                  ) : (
+                    <>
+                      Không cần email hay OAuth Firebase. Tài khoản được <strong className="text-[var(--ink)]">giữ đăng nhập 30 ngày &amp; lưu bền trên trình duyệt này</strong> (không mất khi reload hay máy chủ khởi động lại). Muốn sang thiết bị khác, dùng mã <strong>VM1/JSON</strong> hoặc tab <strong>Google (Cloud)</strong>.
+                    </>
+                  )}
                 </div>
 
                 <div className="flex gap-2 text-xs font-semibold">
@@ -382,7 +392,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   {user.displayName || 'Người làm vườn'}
                 </div>
                 <div className="text-xs text-[var(--mut)] truncate">
-                  {user.provider === 'local' ? 'Tài khoản nội bộ · Đã mở khóa MCP' : user.email}
+                  {user.provider === 'local'
+                    ? cloudSyncAvailable
+                      ? 'Đồng bộ Supabase · Đã mở khóa MCP'
+                      : 'Lưu cục bộ · Đã mở khóa MCP'
+                    : user.email}
                 </div>
               </div>
               <User className="w-4 h-4 text-[var(--mut)] shrink-0" />
@@ -415,7 +429,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </p>
             )}
 
-            {user.provider === 'google' && (
+            {(user.provider === 'google' || cloudSyncAvailable) && (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={onUploadCloud}

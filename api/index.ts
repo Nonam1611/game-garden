@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   handleCreateLinkToken,
+  handleGardenSave,
   handleLocalAuth,
   handleMcpRequest,
   handleOAuthApprove,
@@ -24,6 +25,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   if (route === 'auth-local' || pathname === '/api/auth/local') {
     await handleLocalAuth(req, res);
+    return;
+  }
+  if (route === 'garden-save' || pathname === '/api/garden/save') {
+    await handleGardenSave(req, res);
     return;
   }
   if (route === 'link-token' || pathname === '/api/mcp/link-token') {
