@@ -1,9 +1,13 @@
 import type {
   CareBookDef,
+  HelperDef,
+  HelperKey,
   MaterialKey,
   PlantDef,
   ResourceKey,
   ShopItem,
+  ThreatDef,
+  ThreatKey,
   TierDef,
   TraitDef,
   WeatherKey,
@@ -224,7 +228,7 @@ const BASE_TIERS: Record<string, number> = {};
 const ARCHETYPE_INFO: Record<string, [number, string]> = {
   tree: [2, 'Cây thân gỗ, cần nắng và bón nhiều kali.'],
   spike: [1, 'Ưa nắng, đất khô thoáng.'],
-  lotus: [3, 'Sống trong nước, luôn giữ chậu đầy.'],
+  lotus: [3, 'Ưa đất bùn ẩm ướt, luôn giữ luống đất đẫm nước.'],
   dua: [1, 'Chịu hạn tốt, lâu ra quả.'],
   chuoi: [3, 'Lá rộng nên uống nhiều nước.'],
   long: [1, 'Họ xương rồng, cần trụ leo, sợ úng.'],
@@ -311,7 +315,57 @@ lienhoabang|Liên hoa băng|❄️|5|lotus|#66d9ff
 bachdaotien|Bạch đào tiên|☁️|5|tree|*#f4f7ff
 phuonghoang|Phượng hoàng hoa|🔥|5|lan|#ff5e1a
 thaiduong|Thái dương thần thảo|☀️|5|huongduong|#f7b500>#ff8800,#ffd02e>#fff08a,#5a3718>#b83010
-nguyetque|Nguyệt quế thiên hà|🌌|5|tree|*#9b82ff`;
+nguyetque|Nguyệt quế thiên hà|🌌|5|tree|*#9b82ff
+hungque|Húng quế|🌿|0|xalach|#a6d46a>#559944,#7fbd4c>#3d7d33
+ngogai|Ngò gai|🌿|0|xalach|#a6d46a>#6db356,#68a83f>#3b7a2c
+raungot|Rau ngót|🥬|0|raumuong|#8fd14f>#3e8a47,#7cb35c>#2f6e3a
+rauram|Rau răm|🌿|0|raumuong|#7cb35c>#8a5248,#8fd14f>#5b9444
+kinhgioi|Kinh giới|🌿|0|xalach|#a6d46a>#86a85c,#7fbd4c>#5d8a47
+thila|Thì là|🌿|0|carot|#ee7b22>#7da84f
+sacay|Sả cây|🌾|0|hanh|#eef3d8>#d4e39e
+bacha|Bạc hà|🍃|0|xalach|#a6d46a>#6cd49c,#68a83f>#2f9c6e
+giado|Giá đỗ|🌱|0|dauque|#5fae33>#dce8a6
+caiboxoi|Cải bó xôi|🥬|0|bapcai|#a8d58a>#3f8249,#6fa862>#23542d
+caicuc|Cải cúc|🥬|0|xalach|#a6d46a>#98cc5a
+caibexanh|Cải bẹ xanh|🥬|0|bapcai|#a8d58a>#72b548,#4f8f6a>#327538
+dauhalan|Đậu Hà Lan|🫛|1|dauque|#5fae33>#7ad152
+daurong|Đậu rồng|🫛|1|dauque|#5fae33>#58b848
+daudua|Đậu đũa|🫛|1|dauque|#5fae33>#479438
+bingoi|Bí ngòi|🥒|1|dualeo|#2e6b2f>#468a44
+susu|Su su|🍐|1|dualeo|#2e6b2f>#9ad17a,#9cc46a>#d6f0b4
+muopdangrung|Mướp đắng rừng|🥒|1|dualeo|#2e6b2f>#5f8f2e
+caphao|Cà pháo|⚪|1|catim|#5b2a78>#ebe6da
+gungtuoi|Gừng tươi|🫚|1|khoaitay|#d9ae6a>#c99b52
+nghevang|Nghệ vàng|🟠|1|khoaitay|#d9ae6a>#e09624
+toicodon|Tỏi cô đơn|🧄|1|hanh|#eef3d8>#f5eedf
+hanhtay|Hành tây|🧅|1|hanh|#eef3d8>#d99b5c
+hoadongtien|Hoa đồng tiền|🌼|1|cuc|#fff>#f0684f,#f4c20d>#ffbe3b
+cocbaotu|Cóc bao tử|🍏|2|tree|#7ec45a
+khengot|Khế ngọt|⭐|2|tree|#e6c92e
+taota|Táo ta|🍏|2|tree|#82bd3e
+honggion|Hồng giòn|🍅|2|tree|#e86f1e
+nadai|Na dai|🍈|2|tree|#6fa852
+dudu|Đu đủ|🥭|2|tree|#f09624
+mechua|Me chua|🤎|2|tree|#9e6838
+bosap|Bơ sáp|🥑|2|tree|#4f7d32
+chanhday|Chanh dây|🟣|2|tree|#7d3b68
+sencan|Sen cạn|🌺|2|cuc|#fff>#ff6e2e,#f4c20d>#ffbe24
+cucmaudon|Cúc mẫu đơn|🌸|2|hoahong|#c4163f>#f57fa4,#c81e4a>#e85c88
+mangtay|Măng tây|🌿|3|hanh|#eef3d8>#6ca848
+vietquat|Việt quất|🫐|3|dautay|#d92d3a>#3f52a8,#ffe48a>#8da2f0
+mamxoi|Mâm xôi|🍓|3|dautay|#d92d3a>#b82868
+phucbontu|Phúc bồn tử|🫐|3|dautay|#d92d3a>#c73e5a
+kiwixanh|Kiwi xanh|🥝|3|tree|#7ba83a
+cherrydo|Cherry đỏ|🍒|3|tree|#b81d38
+phonglantim|Phong lan tím|🌺|3|lan|#a84fd6
+honghoangkim|Hồng hoàng kim|👑|4|hoahong|#c4163f>#f5b818,#c81e4a>#e89c14,#ff8aa5>#ffe88a
+lanngoctrai|Lan ngọc trai|🦪|4|lan|#e8eef5
+bachlienhoa|Bạch liên hoa|🤍|4|lotus|#f5f8ff
+kiwivang|Kiwi vàng|🥝|4|tree|#e3b82b
+samngoclinh|Sâm ngọc linh|🌿|4|carot|#ee7b22>#b84f2b
+cothuanhsang|Cổ thụ ánh sáng|✨|5|tree|*#ffd966
+thanhoatinhtu|Thần hoa tinh tú|🌟|5|lan|#7fd8ff
+longnhanphuong|Long nhãn phượng|🐉|5|long|#ff7b24`;
 
 const builtPlants: Record<string, PlantDef> = {};
 
@@ -359,7 +413,7 @@ export const STARTER_PLANTS = ['raumuong', 'xalach', 'cachua', 'ot'];
 
 export const QUIZ_QUESTIONS: Array<[string, string[], number]> = [
   ['Cây quang hợp nhờ gì?', ['Ánh sáng', 'Tiếng ồn', 'Bóng tối'], 0],
-  ['Đạm (N) giúp cây phát triển mạnh phần nào?', ['Lá và thân', 'Hạt sỏi', 'Chậu đất'], 0],
+  ['Đạm (N) giúp cây phát triển mạnh phần nào?', ['Lá và thân', 'Hạt sỏi', 'Luống đất'], 0],
   ['Nên tưới cây lúc nào là tốt nhất?', ['Giữa trưa nắng gắt', 'Sáng sớm hoặc chiều mát', 'Khi đất đang ngập úng'], 1],
   ['Bộ phận nào hút nước và khoáng chất cho cây?', ['Hoa', 'Rễ', 'Quả'], 1],
   ['Lân (P) có vai trò chính nào đối với cây?', ['Kích thích rễ khỏe và ra hoa', 'Làm lá vàng nhanh', 'Ngăn cây hút nước'], 0],
@@ -368,7 +422,7 @@ export const QUIZ_QUESTIONS: Array<[string, string[], number]> = [
   ['Trong di truyền học, gen trội được biểu hiện khi nào?', ['Chỉ cần có 1 bản sao gen trội', 'Phải có 3 bản sao giống nhau', 'Chỉ khi trời mưa'], 0],
   ['Cây rau ăn lá như xà lách, rau muống cần nhiều nguyên tố nào?', ['Đạm (N)', 'Muối ăn', 'Sỏi cát'], 0],
   ['Cây họ đậu (như đậu que) có khả năng đặc biệt gì?', ['Tự cố định đạm nhờ vi khuẩn ở rễ', 'Không cần ánh sáng để sống', 'Tự tạo ra nhựa'], 0],
-  ['Khi trời nắng gắt, độ ẩm đất trong chậu sẽ thế nào?', ['Bốc hơi nhanh hơn bình thường', 'Tăng lên liên tục', 'Không thay đổi'], 0],
+  ['Khi trời nắng gắt, độ ẩm trên luống đất sẽ thế nào?', ['Bốc hơi nhanh hơn bình thường', 'Tăng lên liên tục', 'Không thay đổi'], 0],
   ['Vỏ chuối ủ phân cung cấp dồi dào nguyên tố nào?', ['Kali (K)', 'Đạm (N)', 'Canxi công nghiệp'], 0],
   ['Bột xương là nguồn phân hữu cơ giàu chất nào?', ['Lân (P)', 'Đường tinh luyện', 'Tinh bột'], 0],
   ['Tại sao nên trồng hoa hướng dương ở nơi thoáng nắng?', ['Hoa ưa sáng để thân cứng và bông to', 'Hướng dương sợ ánh nắng', 'Để hoa đổi thành màu đen'], 0],
@@ -383,14 +437,14 @@ export const CARE_BOOKS: CareBookDef[] = [
     title: 'Cẩm nang Tưới nước & Thời tiết',
     subtitle: 'Tập 1 · Khoa học độ ẩm',
     price: 45,
-    desc: 'Mở khóa bảng nhu cầu nước của cả 100 loài cây và dự báo thời tiết 24 giờ tới ngay trong sách.',
+    desc: 'Mở khóa bảng nhu cầu nước của cả 150 loài cây và dự báo thời tiết 24 giờ tới ngay trong sách.',
   },
   {
     id: 'npk_compost',
     title: 'Bí kíp Phối & Ủ phân NPK',
     subtitle: 'Tập 2 · Dinh dưỡng hữu cơ',
     price: 65,
-    desc: 'Mở khóa tra cứu công thức NPK chuẩn cho toàn bộ 100 loài cây và mẹo ủ phân nhanh đạt hiệu quả cao.',
+    desc: 'Mở khóa tra cứu công thức NPK chuẩn cho toàn bộ 150 loài cây và mẹo ủ phân nhanh đạt hiệu quả cao.',
   },
   {
     id: 'genetics_breed',
@@ -400,6 +454,148 @@ export const CARE_BOOKS: CareBookDef[] = [
     desc: 'Giải thích chuyên sâu 8 đặc tính gen trội/gen lặn và hé lộ gợi ý chi tiết của toàn bộ 30 công thức lai giống.',
   },
 ];
+
+// --- Soil Pests & Diseases (Mối đe dọa) ---
+export const THREATS: Record<ThreatKey, ThreatDef> = {
+  sau_la: {
+    id: 'sau_la',
+    name: 'Sâu ăn lá',
+    kind: 'Sâu bệnh',
+    color: '#b45309',
+    healthDrainPerHour: 0.08,
+    growthPenalty: 0.65,
+    cureCostCoin: 12,
+    counterHelpers: ['chim_se', 'ech_xanh'],
+    desc: 'Gặm lá non làm cây mất sức quang hợp và chậm lớn.',
+  },
+  rep_sap: {
+    id: 'rep_sap',
+    name: 'Rệp sáp',
+    kind: 'Sâu bệnh',
+    color: '#9333ea',
+    healthDrainPerHour: 0.07,
+    growthPenalty: 0.7,
+    cureCostCoin: 14,
+    counterHelpers: ['bo_rua', 'ech_xanh'],
+    desc: 'Bám trắng thân hút nhựa khiến cây còi cọc.',
+  },
+  bo_tri: {
+    id: 'bo_tri',
+    name: 'Bọ trĩ',
+    kind: 'Sâu bệnh',
+    color: '#ca8a04',
+    healthDrainPerHour: 0.06,
+    growthPenalty: 0.72,
+    cureCostCoin: 10,
+    counterHelpers: ['chim_se', 'bo_rua', 'ech_xanh'],
+    desc: 'Làm xoăn đọt non, rụng hoa khi nắng nóng kéo dài.',
+  },
+  nam_moc: {
+    id: 'nam_moc',
+    name: 'Nấm mốc xám',
+    kind: 'Dịch bệnh',
+    color: '#475569',
+    healthDrainPerHour: 0.1,
+    growthPenalty: 0.55,
+    cureCostCoin: 18,
+    counterHelpers: ['giun_dat', 'cu_meo'],
+    desc: 'Phát triển nhanh khi đất ẩm quá cao kéo dài, dễ lây lan.',
+  },
+  dao_on: {
+    id: 'dao_on',
+    name: 'Bệnh đạo ôn',
+    kind: 'Dịch bệnh',
+    color: '#be123c',
+    healthDrainPerHour: 0.12,
+    growthPenalty: 0.5,
+    cureCostCoin: 22,
+    counterHelpers: ['cu_meo', 'ong_mat'],
+    desc: 'Đốm cháy lan nhanh trên lá, khiến cây suy yếu rõ rệt.',
+  },
+  thoi_re: {
+    id: 'thoi_re',
+    name: 'Thối rễ đất',
+    kind: 'Dịch bệnh',
+    color: '#7c2d12',
+    healthDrainPerHour: 0.11,
+    growthPenalty: 0.45,
+    cureCostCoin: 20,
+    counterHelpers: ['giun_dat', 'ech_xanh'],
+    desc: 'Xảy ra khi luống đất úng nước >92% quá lâu.',
+  },
+};
+export const THREAT_KEYS = Object.keys(THREATS) as ThreatKey[];
+
+// --- Beneficial Companion Species (Loài hỗ trợ) ---
+export const HELPERS: Record<HelperKey, HelperDef> = {
+  giun_dat: {
+    id: 'giun_dat',
+    name: 'Giun đất',
+    role: 'Cải tạo đất',
+    costCoin: 35,
+    maxCount: 5,
+    growthBonusPct: 6,
+    moistSavePct: 7,
+    counters: ['thoi_re', 'nam_moc'],
+    desc: 'Đào hang giúp đất tơi xốp, giữ ẩm tự nhiên và ngăn thối rễ.',
+  },
+  chim_se: {
+    id: 'chim_se',
+    name: 'Chim sẻ',
+    role: 'Bắt sâu trên tán',
+    costCoin: 50,
+    maxCount: 4,
+    growthBonusPct: 4,
+    moistSavePct: 0,
+    counters: ['sau_la', 'bo_tri'],
+    desc: 'Tự động bắt sâu ăn lá và bọ trĩ quanh luống đất.',
+  },
+  bo_rua: {
+    id: 'bo_rua',
+    name: 'Bọ rùa',
+    role: 'Diệt rệp sáp',
+    costCoin: 45,
+    maxCount: 4,
+    growthBonusPct: 3,
+    moistSavePct: 0,
+    counters: ['rep_sap', 'bo_tri'],
+    desc: 'Thiên địch tự nhiên chuyên săn rệp sáp và bọ trĩ.',
+  },
+  ong_mat: {
+    id: 'ong_mat',
+    name: 'Ong mật',
+    role: 'Thụ phấn',
+    costCoin: 65,
+    maxCount: 4,
+    growthBonusPct: 10,
+    moistSavePct: 0,
+    counters: ['dao_on'],
+    desc: 'Thụ phấn giúp toàn bộ luống đất lớn nhanh hơn rõ rệt.',
+  },
+  ech_xanh: {
+    id: 'ech_xanh',
+    name: 'Ếch xanh',
+    role: 'Bảo vệ luống ẩm',
+    costCoin: 55,
+    maxCount: 3,
+    growthBonusPct: 4,
+    moistSavePct: 5,
+    counters: ['sau_la', 'rep_sap', 'bo_tri', 'thoi_re'],
+    desc: 'Canh gác luống ẩm, săn côn trùng hại và giữ cân bằng sinh thái.',
+  },
+  cu_meo: {
+    id: 'cu_meo',
+    name: 'Cú mèo',
+    role: 'Canh vườn đêm',
+    costCoin: 80,
+    maxCount: 2,
+    growthBonusPct: 5,
+    moistSavePct: 3,
+    counters: ['nam_moc', 'dao_on'],
+    desc: 'Tuần tra ban đêm, phát hiện sớm và đẩy lùi dịch bệnh lây lan.',
+  },
+};
+export const HELPER_KEYS = Object.keys(HELPERS) as HelperKey[];
 
 export const SHOP_ITEMS: ShopItem[] = [
   { id: 'tk1', category: 'tickets', name: '1 Vé quay thẻ', desc: 'Quay 1 lần trong Vòng quay thẻ cây.', cost: { coin: 50 }, gain: { tk: 1 } },

@@ -5,10 +5,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   BREED_RECIPES,
   CARE_BOOKS,
+  HELPERS,
+  HELPER_KEYS,
   MATERIALS,
   MATERIAL_KEYS,
   PLANT_IDS,
   PLANTS,
+  THREATS,
+  THREAT_KEYS,
   TIERS,
   TRAITS,
   WEATHER_INFO,
@@ -40,6 +44,7 @@ interface GardenSnapshot {
   afkEnabled: boolean;
   day: number;
   streak: number;
+  uiSnapshot?: Record<string, unknown>;
   updatedAt: string;
 }
 
@@ -493,8 +498,8 @@ function renderConsentPage(opts: {
     <div class="box">
       <strong>Quyền được yêu cầu:</strong>
       <ul>
-        <li><strong>catalog:read:</strong> Tra cứu 100 loài cây, công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu và dự báo thời tiết.</li>
-        <li><strong>garden:read:</strong> Đọc tóm tắt khu vườn cá nhân của bạn (chỉ bật khi nhập mã liên kết từ trong game).</li>
+        <li><strong>catalog:read:</strong> Tra cứu 150 loài cây, sâu bệnh, sinh vật hỗ trợ, công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu và dự báo thời tiết.</li>
+        <li><strong>garden:read:</strong> Đọc toàn bộ giao diện web và trạng thái luống đất, sâu bệnh, sinh vật hỗ trợ, auto tưới (&lt;30% → &gt;90%) cá nhân của bạn (chỉ bật khi nhập mã liên kết từ trong game).</li>
       </ul>
     </div>
     <form method="POST" action="/oauth/authorize/approve">
@@ -864,6 +869,13 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
         if (!first) break;
         gardenSnapshots.delete(first);
       }
+      let safeUiSnapshot: Record<string, unknown> | undefined;
+      if (body['uiSnapshot'] && typeof body['uiSnapshot'] === 'object' && !Array.isArray(body['uiSnapshot'])) {
+        const serialized = JSON.stringify(body['uiSnapshot']);
+        if (serialized.length <= 120 * 1024) {
+          safeUiSnapshot = body['uiSnapshot'] as Record<string, unknown>;
+        }
+      }
       gardenSnapshots.set(verified.uid, {
         uid: verified.uid,
         email: verified.email,
@@ -878,6 +890,7 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
         afkEnabled: Boolean(snap['afkEnabled']),
         day: Number(snap['day']) || 0,
         streak: Number(snap['streak']) || 0,
+        uiSnapshot: safeUiSnapshot,
         updatedAt: new Date().toISOString(),
       });
     }
@@ -904,13 +917,13 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
 const MCP_TOOLS = [
   {
     name: 'list_plants',
-    description: 'Liệt kê và lọc 100 loài cây trong game Vườn Mầm theo cấp độ hiếm (0: Thường → 5: Thần thoại) hoặc từ khóa tên cây.',
+    description: 'Liệt kê và lọc 150 loài cây trong game Vườn Mầm theo cấp độ hiếm (0: Thường → 5: Thần thoại) hoặc từ khóa tên cây.',
     inputSchema: {
       type: 'object',
       properties: {
         tier: { type: 'integer', minimum: 0, maximum: 5, description: 'Cấp độ hiếm (0..5)' },
         query: { type: 'string', description: 'Từ khóa tìm theo tên cây' },
-        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Số lượng kết quả tối đa (mặc định 20)' },
+        limit: { type: 'integer', minimum: 1, maximum: 150, description: 'Số lượng kết quả tối đa (mặc định 20)' },
       },
     },
   },
@@ -960,6 +973,21 @@ const MCP_TOOLS = [
     description: 'Đọc tóm tắt khu vườn cá nhân của tài khoản đã liên kết (xu, nước, vé quay, số loài cây, trạng thái AFK). Yêu cầu scope garden:read.',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'list_threats',
+    description: 'Liệt kê 6 mối đe doạ sâu bệnh và dịch bệnh trong luống đất cùng chi phí xử lý và thiên địch khắc chế.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_helpers',
+    description: 'Liệt kê 6 loài sinh vật hỗ trợ (giun đất, chim sẻ, bọ rùa, ong mật, ếch xanh, cú mèo), hiệu ứng tăng tốc lớn, giữ ẩm và sâu bệnh khắc chế.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'read_full_ui',
+    description: 'Đọc toàn bộ cấu trúc và trạng thái giao diện web Vườn Mầm (mọi màn hình, điều hướng, thời tiết, luống đất, sâu bệnh, sinh vật hỗ trợ, auto tưới <30% -> >90%, tiến trình). Yêu cầu scope garden:read.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ];
 
 function executeTool(
@@ -972,7 +1000,7 @@ function executeTool(
   if (name === 'list_plants') {
     const tierFilter = typeof args['tier'] === 'number' ? args['tier'] : null;
     const query = typeof args['query'] === 'string' ? args['query'].trim().toLowerCase() : '';
-    const limit = typeof args['limit'] === 'number' ? Math.max(1, Math.min(100, args['limit'])) : 20;
+    const limit = typeof args['limit'] === 'number' ? Math.max(1, Math.min(150, args['limit'])) : 20;
 
     const list = PLANT_IDS.filter((id) => {
       const def = PLANTS[id];
@@ -1167,6 +1195,124 @@ function executeTool(
     };
   }
 
+  if (name === 'list_threats') {
+    const threats = THREAT_KEYS.map((key) => {
+      const t = THREATS[key];
+      return {
+        key,
+        name: t.name,
+        kind: t.kind,
+        description: t.desc,
+        healthDrainPerHour: t.healthDrainPerHour,
+        growthPenaltyPct: Math.round((1 - t.growthPenalty) * 100),
+        cureCostCoin: t.cureCostCoin,
+        counterHelpers: t.counterHelpers.map((h) => HELPERS[h].name),
+      };
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ totalThreats: threats.length, threats }, null, 2) }],
+    };
+  }
+
+  if (name === 'list_helpers') {
+    const helpers = HELPER_KEYS.map((key) => {
+      const h = HELPERS[key];
+      return {
+        key,
+        name: h.name,
+        description: h.desc,
+        baseCostCoin: h.costCoin,
+        maxCount: h.maxCount,
+        growthBonusPct: h.growthBonusPct,
+        moistSavePct: h.moistSavePct,
+        counters: h.counters.map((t) => THREATS[t].name),
+      };
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ totalHelpers: helpers.length, helpers }, null, 2) }],
+    };
+  }
+
+  if (name === 'read_full_ui') {
+    if (!scopes.includes('garden:read') || !authCtx.uid) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: 'Công cụ read_full_ui yêu cầu quyền garden:read. Hãy đăng nhập Google trong Vườn Mầm, bấm "Đồng bộ toàn bộ giao diện & tạo mã liên kết" rồi cấp quyền OAuth.',
+          },
+        ],
+      };
+    }
+
+    const staticUiMap = {
+      appName: 'Vườn Mầm',
+      plantingMedium: 'soil_bed (trồng trực tiếp trên luống đất)',
+      totalPlants: PLANT_IDS.length,
+      totalThreats: THREAT_KEYS.length,
+      totalHelpers: HELPER_KEYS.length,
+      totalBreedRecipes: BREED_RECIPES.length,
+      totalTraits: TRAITS.length,
+      totalAchievements: ACHIEVEMENTS.length,
+      autoWaterRule: 'Bật tự tưới khi độ ẩm < 30%, ngừng tưới khi độ ẩm > 90%',
+      screens: [
+        'home (Trang chủ)',
+        'garden (Khu vườn - luống đất, sâu bệnh, sinh vật hỗ trợ, AFK)',
+        'seeds (Chọn giống gieo xuống luống đất)',
+        'plant (Chăm sóc từng luống đất)',
+        'gacha (Quay thẻ 150 loài cây)',
+        'book (Sổ cây & 8 gen di truyền)',
+        'gene (Phòng lai giống 30 công thức ẩn)',
+        'market (Chợ quê & sạp sách chăm cây)',
+        'shop (Cửa hàng trao đổi)',
+        'task (Nhiệm vụ ngày, tuần & 50 thành tựu)',
+        'mix (Ủ phân NPK)',
+        'guide (Sách hướng dẫn chăm sóc cây)',
+        'puzzle (Giải đố & Mẹo)',
+        'help (Hướng dẫn, cài đặt & MCP OAuth)',
+      ],
+    };
+
+    const snap = gardenSnapshots.get(authCtx.uid);
+    if (!snap?.uiSnapshot) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                staticUiMap,
+                account: { email: authCtx.email, displayName: authCtx.name },
+                note: 'Chưa có ảnh chụp giao diện thời gian thực trong bộ nhớ máy chủ. Hãy bấm "Đồng bộ toàn bộ giao diện & tạo mã liên kết" trong mục Hướng dẫn hoặc Tài khoản của Vườn Mầm để AI đọc trạng thái màn hình mới nhất.',
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(
+            {
+              account: { email: authCtx.email, displayName: authCtx.name },
+              syncedAt: snap.updatedAt,
+              staticUiMap,
+              liveUiState: snap.uiSnapshot,
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
+  }
+
   return { isError: true, content: [{ type: 'text', text: `Unknown tool: ${name}` }] };
 }
 
@@ -1246,7 +1392,7 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
         protocolVersion: String(params['protocolVersion'] || '2025-03-26'),
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'vuon-mam-mcp', version: '1.0.0' },
-        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 100 loài cây, công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu, dự báo thời tiết và tóm tắt vườn cá nhân.',
+        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 150 loài cây trên luống đất, 6 sâu bệnh/dịch bệnh, 6 sinh vật hỗ trợ, auto tưới thông minh (<30% bật -> >90% ngừng), công thức NPK, 30 công thức lai giống, 8 gen, 50 thành tựu, dự báo thời tiết và đọc toàn bộ giao diện web (read_full_ui).',
       },
     });
     return;

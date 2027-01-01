@@ -73,7 +73,7 @@ export const BookView: React.FC<BookViewProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm trong 100 loài..."
+            placeholder="Tìm trong 150 loài..."
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)]"
           />
         </div>
@@ -251,7 +251,7 @@ export const BookView: React.FC<BookViewProps> = ({
                       className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-semibold shadow-[0_3px_0_var(--green-dark)] disabled:opacity-45 cursor-pointer"
                     >
                       <Sprout className="w-4 h-4" />
-                      {hasEmptyPlot ? 'Gieo vào ô trống' : 'Vườn đã kín chậu'}
+                      {hasEmptyPlot ? 'Gieo vào ô trống' : 'Vườn đã kín luống đất'}
                     </button>
 
                     {selDups > 0 && (

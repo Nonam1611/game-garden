@@ -95,6 +95,8 @@ function buildCompactSave(state: GameState): Record<string, unknown> {
     stats: state.stats,
     achClaimed: state.achClaimed,
     books: state.books,
+    helpers: state.helpers,
+    autoWaterActive: state.autoWaterActive,
     afk: state.afk,
     day: state.day,
     streak: state.streak,

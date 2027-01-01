@@ -55,12 +55,59 @@ export interface TraitDef {
   bonusPercent: number;
 }
 
+export type ThreatKey =
+  | 'sau_la'
+  | 'rep_sap'
+  | 'nam_moc'
+  | 'dao_on'
+  | 'bo_tri'
+  | 'thoi_re';
+
+export type HelperKey =
+  | 'giun_dat'
+  | 'chim_se'
+  | 'bo_rua'
+  | 'ong_mat'
+  | 'ech_xanh'
+  | 'cu_meo';
+
+export interface ThreatDef {
+  id: ThreatKey;
+  name: string;
+  kind: 'Sâu bệnh' | 'Dịch bệnh';
+  color: string;
+  healthDrainPerHour: number;
+  growthPenalty: number; // multiplier while active (0..1)
+  cureCostCoin: number;
+  counterHelpers: HelperKey[];
+  desc: string;
+}
+
+export interface HelperDef {
+  id: HelperKey;
+  name: string;
+  role: string;
+  costCoin: number;
+  maxCount: number;
+  growthBonusPct: number;
+  moistSavePct: number;
+  counters: ThreatKey[];
+  desc: string;
+}
+
+export interface PlotThreatState {
+  id: ThreatKey;
+  severity: number; // 1..3
+  since: number; // game hour
+}
+
 export interface PlotState {
   id: string;
   growth: number; // in days
   health: number; // 0..5
   moist: number; // 0..100
   fed: number; // S.t when last fed
+  threat?: PlotThreatState | null;
 }
 
 export interface CompostBag {
@@ -147,6 +194,7 @@ export interface LifetimeStats {
   maxStreak: number;
   maxPuzzleStreak: number;
   totalDaysPlayed: number;
+  totalThreatsCured?: number;
 }
 
 export interface AfkState {
@@ -231,6 +279,8 @@ export interface GameState {
   stats: LifetimeStats;
   achClaimed: Record<string, number>; // achievement id -> completed tier count
   books: Record<CareBookDef['id'], boolean>; // purchased care guide books
+  helpers: Record<HelperKey, number>; // adopted companion species
+  autoWaterActive: Record<string, boolean>; // plot index -> currently filling from <30% until >90%
   afk: AfkState;
   day: number;
   streak: number;

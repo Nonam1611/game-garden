@@ -61,12 +61,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       desc: 'Gieo hạt, tưới nước, treo máy AFK và thu hoạch.',
       icon: <Sprout className="w-5 h-5" />,
       accent: 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/12',
-      hint: state.afk.enabled ? 'Đang AFK' : ripeCount > 0 ? `${ripeCount} chín` : thirstyCount > 0 ? `${thirstyCount} khát` : `${activePlots.length}/${state.plots.length} chậu`,
+      hint: state.afk.enabled ? 'Đang AFK' : ripeCount > 0 ? `${ripeCount} chín` : thirstyCount > 0 ? `${thirstyCount} khát` : `${activePlots.length}/${state.plots.length} luống`,
     },
     {
       view: 'gacha',
       title: 'Quay thẻ',
-      desc: 'Sưu tầm 100 loài cây qua 6 cấp độ hiếm.',
+      desc: 'Sưu tầm 150 loài cây qua 6 cấp độ hiếm.',
       icon: <Sparkles className="w-5 h-5" />,
       accent: 'text-amber-700 dark:text-amber-400 bg-amber-500/12',
       hint: `${state.tk} vé`,
@@ -114,7 +114,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'guide',
       title: 'Sách chăm cây',
-      desc: 'Cẩm nang tưới nước, NPK và lai tạo 100 loài.',
+      desc: 'Cẩm nang tưới nước, NPK và lai tạo 150 loài.',
       icon: <Award className="w-5 h-5" />,
       accent: 'text-amber-800 dark:text-amber-300 bg-amber-500/15',
       hint: `${booksOwned}/3 cuốn`,
@@ -174,7 +174,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span>{sky === 'night' && weather === 'nang' ? 'Đêm quang' : wInfo.name}</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--ink)] leading-[1.15]">
-                Khu vườn 100 loài cây &amp; Di truyền học
+                Khu vườn 150 loài cây &amp; Di truyền học
               </h1>
               <p className="text-sm text-[var(--mut)] leading-relaxed">
                 {sky === 'night' && weather === 'nang'
@@ -196,7 +196,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="text-xl font-bold font-display text-[var(--ink)]">
                     {activePlots.length}/{state.plots.length}
                   </div>
-                  <div className="text-xs text-[var(--mut)]">Chậu trồng</div>
+                  <div className="text-xs text-[var(--mut)]">Luống đất</div>
                 </div>
                 <div>
                   <div className="text-xl font-bold font-display text-[var(--ink)]">

@@ -1,22 +1,28 @@
 import {
   BREED_RECIPES,
+  HELPERS,
+  HELPER_KEYS,
   MATERIAL_KEYS,
   MATERIALS,
   NPC_NAMES,
   PLANT_IDS,
   PLANTS,
   STARTER_PLANTS,
+  THREATS,
+  THREAT_KEYS,
   TIERS,
   WEATHER_INFO,
 } from './data';
 import type {
   AfkSummary,
   GameState,
+  HelperKey,
   LifetimeStats,
   MarketOrder,
   MaterialKey,
   PullResult,
   ResourceKey,
+  ThreatKey,
   TraitLevels,
   WeatherKey,
 } from './types';
@@ -142,7 +148,43 @@ export function createEmptyStats(): LifetimeStats {
     maxStreak: 0,
     maxPuzzleStreak: 0,
     totalDaysPlayed: 1,
+    totalThreatsCured: 0,
   };
+}
+
+export function createEmptyHelpers(): Record<HelperKey, number> {
+  return {
+    giun_dat: 0,
+    chim_se: 0,
+    bo_rua: 0,
+    ong_mat: 0,
+    ech_xanh: 0,
+    cu_meo: 0,
+  };
+}
+
+export function getHelperGrowthMult(state: GameState): number {
+  const h = state.helpers || createEmptyHelpers();
+  let bonusPct = 0;
+  for (const key of HELPER_KEYS) {
+    bonusPct += (h[key] || 0) * HELPERS[key].growthBonusPct;
+  }
+  return 1 + bonusPct / 100;
+}
+
+export function getHelperMoistSaveMult(state: GameState): number {
+  const h = state.helpers || createEmptyHelpers();
+  let savePct = 0;
+  for (const key of HELPER_KEYS) {
+    savePct += (h[key] || 0) * HELPERS[key].moistSavePct;
+  }
+  return Math.max(0.45, 1 - savePct / 100);
+}
+
+export function getThreatCounterCount(state: GameState, threatId: ThreatKey): number {
+  const h = state.helpers || createEmptyHelpers();
+  const def = THREATS[threatId];
+  return def.counterHelpers.reduce((sum, hk) => sum + (h[hk] || 0), 0);
 }
 
 export function createInitialState(): GameState {
@@ -167,7 +209,7 @@ export function createInitialState(): GameState {
     m: { co: 6, xuong: 6, chuoi: 6 },
     bags: [],
     plots: [
-      { id: 'raumuong', growth: 3.2, health: 4.5, moist: 64, fed: 0 },
+      { id: 'raumuong', growth: 3.2, health: 4.5, moist: 64, fed: 0, threat: null },
       null,
       null,
     ],
@@ -181,6 +223,8 @@ export function createInitialState(): GameState {
       npk_compost: false,
       genetics_breed: false,
     },
+    helpers: createEmptyHelpers(),
+    autoWaterActive: {},
     afk: {
       enabled: false,
       autoWater: true,
@@ -267,6 +311,8 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     stats: { ...createEmptyStats(), ...(raw.stats || {}) },
     achClaimed: raw.achClaimed || {},
     books: { ...fallback.books, ...(raw.books || {}) },
+    helpers: { ...createEmptyHelpers(), ...(raw.helpers || {}) },
+    autoWaterActive: raw.autoWaterActive && typeof raw.autoWaterActive === 'object' ? { ...raw.autoWaterActive } : {},
     afk: { ...fallback.afk, ...(raw.afk || {}) },
     got: raw.got || {},
     dup: raw.dup || {},
@@ -453,7 +499,11 @@ export function advanceTickWithReport(
   const stats = { ...prev.stats };
   const weekly = { ...prev.weekly, claimed: { ...(prev.weekly.claimed || {}) } };
   const done = { ...prev.done };
-  const plots = prev.plots.map((p) => (p ? { ...p } : null));
+  const plots = prev.plots.map((p) => (p ? { ...p, threat: p.threat ? { ...p.threat } : null } : null));
+  const autoWaterActive: Record<string, boolean> = { ...(prev.autoWaterActive || {}) };
+  const helperGrowthMult = getHelperGrowthMult(prev);
+  const helperMoistMult = getHelperMoistSaveMult(prev);
+  const totalHelpers = HELPER_KEYS.reduce((s, k) => s + ((prev.helpers && prev.helpers[k]) || 0), 0);
 
   let autoWatered = 0;
   let autoHarvested = 0;
@@ -470,12 +520,16 @@ export function advanceTickWithReport(
 
     for (let i = 0; i < plots.length; i++) {
       const p = plots[i];
-      if (!p || p.health <= 0) continue;
+      const plotKey = String(i);
+      if (!p || p.health <= 0) {
+        autoWaterActive[plotKey] = false;
+        continue;
+      }
       const def = PLANTS[p.id];
       if (!def) continue;
 
       const resist = getDroughtResist(prev, p.id);
-      const speed = getGrowthSpeed(prev, p.id, w);
+      const speed = getGrowthSpeed(prev, p.id, w) * helperGrowthMult;
       const decayMult = getHealthDecayMult(prev, p.id);
       const moistEff = getMoistureEfficiency(prev, p.id);
 
@@ -483,27 +537,81 @@ export function advanceTickWithReport(
         0,
         Math.min(
           100,
-          p.moist + (w === 'mua' ? 4 * moistEff * h : (-def.water * 30 * dryMult * resist * h) / 24)
+          p.moist +
+            (w === 'mua'
+              ? 4 * moistEff * h
+              : (-def.water * 30 * dryMult * resist * helperMoistMult * h) / 24)
         )
       );
 
-      // AFK auto-water
-      if (prev.afk.enabled && prev.afk.autoWater && p.moist < 35 && water > 0 && p.growth < def.days) {
-        water--;
-        p.moist = Math.min(100, p.moist + Math.round(30 * moistEff));
-        autoWatered++;
-        stats.totalAutoWater++;
-        stats.totalWater++;
-        weekly.water = (weekly.water || 0) + 1;
+      // Strict Smart Auto-Water Hysteresis: start when < 30%, stop when > 90%
+      if (prev.afk.enabled && prev.afk.autoWater && p.growth < def.days) {
+        if (p.moist < 30) {
+          autoWaterActive[plotKey] = true;
+        }
+        if (autoWaterActive[plotKey]) {
+          while (p.moist <= 90 && water > 0) {
+            water--;
+            p.moist = Math.min(100, p.moist + Math.round(30 * moistEff));
+            autoWatered++;
+            stats.totalAutoWater++;
+            stats.totalWater++;
+            weekly.water = (weekly.water || 0) + 1;
+          }
+          if (p.moist > 90) {
+            autoWaterActive[plotKey] = false;
+          }
+        }
+      } else {
+        autoWaterActive[plotKey] = false;
+      }
+
+      // Threats (pests & diseases) & beneficial species defense
+      let threatGrowthMult = 1;
+      if (p.growth < def.days) {
+        if (p.threat) {
+          const counterCount = getThreatCounterCount(prev, p.threat.id);
+          if (counterCount > 0 && Math.random() < Math.min(0.85, counterCount * 0.22 * h)) {
+            p.threat = null;
+            stats.totalThreatsCured = (stats.totalThreatsCured || 0) + 1;
+          } else {
+            const tDef = THREATS[p.threat.id];
+            threatGrowthMult = tDef.growthPenalty;
+            p.health = Math.max(0, p.health - tDef.healthDrainPerHour * p.threat.severity * decayMult * h);
+          }
+        } else {
+          const resistGene = getTraitLevels(prev, p.id)[5];
+          const defenseFactor = Math.max(0.15, (1 - totalHelpers * 0.08) * (1 - resistGene * 0.1));
+          let outbreakChance = 0.006 * h * defenseFactor;
+          if (p.moist > 92) outbreakChance += 0.015 * h * defenseFactor;
+          if (w === 'gat' || w === 'mua') outbreakChance += 0.006 * h * defenseFactor;
+          if (Math.random() < outbreakChance) {
+            const pool: ThreatKey[] =
+              p.moist > 92
+                ? ['thoi_re', 'nam_moc']
+                : w === 'mua'
+                  ? ['dao_on', 'nam_moc', 'sau_la']
+                  : w === 'gat'
+                    ? ['bo_tri', 'rep_sap', 'sau_la']
+                    : THREAT_KEYS;
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            p.threat = { id: chosen, severity: 1, since: t };
+          }
+        }
+      } else {
+        p.threat = null;
       }
 
       const floodThreshold = 95 + getTraitLevels(prev, p.id)[6]; // trait 6 helps prevent flooding!
       const ok = p.moist >= 30 && p.moist <= Math.min(100, 90 + getTraitLevels(prev, p.id)[6]);
       const bad = p.moist < 15 || p.moist > Math.min(100, floodThreshold);
 
-      p.growth = Math.min(def.days, p.growth + (h / 24) * speed * (ok ? 1 : bad ? 0 : 0.4));
+      p.growth = Math.min(
+        def.days,
+        p.growth + (h / 24) * speed * threatGrowthMult * (ok ? 1 : bad ? 0 : 0.4)
+      );
       if (p.growth < def.days) {
-        p.health = Math.max(0, Math.min(5, p.health + (bad ? (-h / 12) * decayMult : ok ? h / 24 : 0)));
+        p.health = Math.max(0, Math.min(5, p.health + (bad ? (-h / 12) * decayMult : ok && !p.threat ? h / 24 : 0)));
       }
 
       // AFK auto-harvest
@@ -524,10 +632,11 @@ export function advanceTickWithReport(
         weekly.harvest = (weekly.harvest || 0) + 1;
 
         if (prev.afk.autoReplant) {
-          plots[i] = { id: p.id, growth: 0, health: 5, moist: 55, fed: t - 24 };
+          plots[i] = { id: p.id, growth: 0, health: 5, moist: 55, fed: t - 24, threat: null };
         } else {
           plots[i] = null;
         }
+        autoWaterActive[plotKey] = false;
       }
     }
   }
@@ -552,6 +661,7 @@ export function advanceTickWithReport(
     got,
     stats,
     plots,
+    autoWaterActive,
     day,
     week,
     done: newDay ? {} : done,

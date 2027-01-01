@@ -48,7 +48,7 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
             Sách hướng dẫn chăm sóc cây ({ownedCount}/3)
           </h2>
           <p className="text-sm text-[var(--mut)]">
-            Tra cứu lịch tưới nước, dự báo thời tiết, công thức phân NPK và bí kíp lai giống cho đủ 100 loài cây.
+            Tra cứu lịch tưới nước, dự báo thời tiết, công thức phân NPK và bí kíp lai giống cho đủ 150 loài cây.
           </p>
         </div>
         {ownedCount < 3 && (
@@ -145,7 +145,7 @@ export const CareGuideView: React.FC<CareGuideViewProps> = ({ state, onNavigate 
               <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="font-display font-bold text-lg text-[var(--ink)]">
-                    Nhu cầu tưới nước (100 loài cây)
+                    Nhu cầu tưới nước (150 loài cây)
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     <div className="relative">

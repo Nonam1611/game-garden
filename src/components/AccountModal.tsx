@@ -2,7 +2,7 @@ import React from 'react';
 import { CloudDownload, CloudUpload, LogIn, LogOut, User, X } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { PLANT_IDS } from '../game/data';
-import type { GameState } from '../game/types';
+import type { GameState, ViewKey } from '../game/types';
 import { McpConnectPanel } from './McpConnectPanel';
 
 interface AccountModalProps {
@@ -10,8 +10,10 @@ interface AccountModalProps {
   onClose: () => void;
   user: FirebaseUser | null;
   authBusy: boolean;
+  authError?: string;
   syncStatus: string;
   state: GameState;
+  activeView?: ViewKey;
   onSignIn: () => void;
   onSignOut: () => void;
   onUploadCloud: () => void;
@@ -23,8 +25,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onClose,
   user,
   authBusy,
+  authError,
   syncStatus,
   state,
+  activeView = 'home',
   onSignIn,
   onSignOut,
   onUploadCloud,
@@ -49,7 +53,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               Tài khoản cá nhân
             </h3>
             <p className="text-xs text-[var(--mut)]">
-              Đồng bộ khu vườn, 100 loài cây và thành tựu riêng theo từng người chơi.
+              Đồng bộ khu vườn, 150 loài cây và thành tựu riêng theo từng người chơi.
             </p>
           </div>
           <button
@@ -66,6 +70,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-4 text-sm text-[var(--mut)] leading-relaxed">
               Hiện bạn đang chơi ở chế độ <strong className="text-[var(--ink)]">Khách (lưu trên máy này)</strong>. Đăng nhập Google để tạo hồ sơ riêng và lưu đồng bộ lên đám mây an toàn.
             </div>
+            {authError && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/40 p-3 text-xs font-medium text-rose-800 dark:text-rose-300 leading-relaxed">
+                {authError}
+              </div>
+            )}
             <button
               onClick={onSignIn}
               disabled={authBusy}
@@ -136,7 +145,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </button>
             </div>
 
-            <McpConnectPanel compact user={user} state={state} />
+            <McpConnectPanel compact user={user} state={state} activeView={activeView} />
 
             <button
               onClick={onSignOut}

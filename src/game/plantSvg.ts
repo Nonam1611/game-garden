@@ -397,7 +397,24 @@ export function buildPlantSvgMarkup(params: {
     }
   }
 
-  let body = `${defs}<ellipse cx="150" cy="296" rx="80" ry="7" fill="#0003"/>${b}<path d="M86 233h128l-15 57q-2 8-12 8h-74q-10 0-12-8z" fill="url(#${pot})"/><path d="M95 262q55 10 110 0" stroke="#ffd9a855" stroke-width="5" fill="none"/><rect x="78" y="224" width="144" height="14" rx="7" fill="url(#${pot})"/><path d="M86 227h120" stroke="#fff6" stroke-width="3" stroke-linecap="round"/><ellipse cx="150" cy="225" rx="63" ry="4" fill="${watered ? '#3d271b' : '#93674a'}"/>${front}`;
+  const soilDark = watered ? '#3d2518' : '#7b5336';
+  const soilMid = watered ? '#533322' : '#966847';
+  const soilLight = watered ? '#69412b' : '#b2825d';
+  const grass = sick ? '#9b8d47' : '#5e9e42';
+  const soilBed = `<ellipse cx="150" cy="285" rx="116" ry="15" fill="#2b1b11" opacity=".28"/>
+    <path d="M30 264Q34 240 82 232Q150 220 218 232Q266 240 270 264L260 284Q248 294 218 294H82Q52 294 40 284Z" fill="${soilMid}"/>
+    <path d="M40 258Q82 238 150 232Q218 238 260 258Q240 246 150 244Q60 246 40 258Z" fill="${soilLight}" opacity=".55"/>
+    <path d="M42 269Q95 280 150 278Q205 280 258 269L254 282Q205 292 150 291Q95 292 46 282Z" fill="${soilDark}"/>
+    <ellipse cx="150" cy="233" rx="68" ry="8" fill="${soilDark}"/>
+    <ellipse cx="150" cy="231" rx="46" ry="4.5" fill="${watered ? '#29170f' : '#a47551'}" opacity=".75"/>
+    <circle cx="88" cy="259" r="3" fill="${soilDark}" opacity=".65"/>
+    <circle cx="118" cy="268" r="2.2" fill="${soilLight}" opacity=".6"/>
+    <circle cx="192" cy="264" r="3.4" fill="${soilDark}" opacity=".6"/>
+    <circle cx="222" cy="254" r="2" fill="#d9c6a8" opacity=".65"/>
+    <circle cx="72" cy="249" r="2.5" fill="#c9b495" opacity=".6"/>
+    <path d="M48 258q-6 -12 -14 -16M51 256q-1 -14 -4 -21M54 257q5 -11 10 -15M244 257q-5 -11 -10 -15M247 256q1 -14 4 -21M250 258q6 -12 14 -16" stroke="${grass}" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+
+  let body = `${defs}${b}${soilBed}${front}`;
 
   if (def.variantSwaps) {
     for (const [fromColor, toColor] of def.variantSwaps) {

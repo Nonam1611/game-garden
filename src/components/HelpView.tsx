@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Clock, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
-import type { GameState } from '../game/types';
+import type { GameState, ViewKey } from '../game/types';
 import { McpConnectPanel } from './McpConnectPanel';
 
 interface HelpViewProps {
   state: GameState;
   user?: FirebaseUser | null;
+  activeView?: ViewKey;
   onToggleFast: () => void;
   onSkipHours: (hours: number) => void;
   onToggleTheme: () => void;
@@ -17,6 +18,7 @@ interface HelpViewProps {
 export const HelpView: React.FC<HelpViewProps> = ({
   state,
   user,
+  activeView = 'help',
   onToggleFast,
   onSkipHours,
   onToggleTheme,
@@ -49,10 +51,10 @@ export const HelpView: React.FC<HelpViewProps> = ({
         <h3 className="font-display font-bold text-lg">Cách chơi nhanh</h3>
         <ol className="list-decimal list-inside space-y-2 text-[var(--mut)]">
           <li>
-            <strong className="text-[var(--ink)]">Trồng, chăm &amp; treo máy AFK:</strong> Gieo hạt ở Khu vườn, giữ độ ẩm đất 30%–90%. Cây cấp càng cao lớn càng lâu. Bật chế độ treo máy để tự tưới, tự thu hoạch và tự gieo lại khi bạn rời màn hình.
+            <strong className="text-[var(--ink)]">Trồng trên đất, sâu bệnh &amp; auto tưới thông minh:</strong> Gieo hạt trực tiếp xuống luống đất màu mỡ. Chế độ tự tưới tự động bật khi độ ẩm &lt;30% và ngừng tưới khi &gt;90%. Đón giun đất, chim sẻ, bọ rùa, ong mật, ếch xanh, cú mèo để tăng tốc lớn và khắc chế sâu bệnh, dịch bệnh.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Sách hướng dẫn &amp; trộn phân NPK:</strong> Mua 3 tập sách chăm cây ở Chợ quê để tra cứu lịch tưới, dự báo thời tiết 24h, công thức phân NPK của đủ 100 loài cây và bí kíp lai giống.
+            <strong className="text-[var(--ink)]">Sách hướng dẫn &amp; trộn phân NPK:</strong> Mua 3 tập sách chăm cây ở Chợ quê để tra cứu lịch tưới, dự báo thời tiết 24h, công thức phân NPK của đủ 150 loài cây và bí kíp lai giống.
           </li>
           <li>
             <strong className="text-[var(--ink)]">Thu hoạch &amp; bán ở Chợ quê:</strong> Cây chín thu hoạch được nông sản và tặng kèm vé quay. Chợ quê có 3 món giá cao (+35%) và 3 đơn hàng thương lái mỗi ngày.
@@ -138,7 +140,7 @@ export const HelpView: React.FC<HelpViewProps> = ({
       </section>
 
       {/* MCP & OAuth 2.1 Setup for ChatGPT and Claude */}
-      <McpConnectPanel user={user} state={state} />
+      <McpConnectPanel user={user} state={state} activeView={activeView} />
     </div>
   );
 };

@@ -1,24 +1,56 @@
 import React, { useState } from 'react';
-import { ArrowLeft, BookOpen, Droplets, Heart, Pause, Play, Plus, Scissors, Sprout, Trash2 } from 'lucide-react';
 import {
+  AlertTriangle,
+  ArrowLeft,
+  Bird,
+  BookOpen,
+  Bug,
+  Droplets,
+  Heart,
+  MoonStar,
+  Pause,
+  Play,
+  Plus,
+  Scissors,
+  ShieldCheck,
+  Sprout,
+  Trash2,
+  Waves,
+  Worm,
+} from 'lucide-react';
+import {
+  HELPERS,
+  HELPER_KEYS,
   MATERIALS,
   MATERIAL_KEYS,
   MAX_PLOTS,
   PLANTS,
   PLOT_UNLOCK_COSTS,
+  THREATS,
   TIERS,
   TRAITS,
 } from '../game/data';
 import {
   formatRecipe,
   getGrowthSpeed,
+  getHelperGrowthMult,
+  getHelperMoistSaveMult,
   getSkyMode,
   getTraitLevels,
   getWeatherAt,
 } from '../game/engine';
-import type { AfkState, GameState, ViewKey } from '../game/types';
+import type { AfkState, GameState, HelperKey, ViewKey } from '../game/types';
 import { BoostIcon, CoinIcon, DropIcon, UniversalBagIcon } from './Icons';
 import { PlantArt, SceneFrame } from './SceneFrame';
+
+const HELPER_ICONS: Record<HelperKey, React.ReactNode> = {
+  giun_dat: <Worm className="w-5 h-5 text-amber-700 dark:text-amber-400" />,
+  chim_se: <Bird className="w-5 h-5 text-sky-700 dark:text-sky-400" />,
+  bo_rua: <Bug className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
+  ong_mat: <ShieldCheck className="w-5 h-5 text-amber-500" />,
+  ech_xanh: <Waves className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+  cu_meo: <MoonStar className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+};
 
 interface GardenViewProps {
   state: GameState;
@@ -28,6 +60,8 @@ interface GardenViewProps {
   onHarvestAll: () => void;
   onUnlockPlot: () => void;
   onUpdateAfk: (patch: Partial<AfkState>) => void;
+  onCureThreat: (plotIdx: number) => void;
+  onAdoptHelper: (helperKey: HelperKey) => void;
   onNavigate: (view: ViewKey) => void;
 }
 
@@ -39,6 +73,8 @@ export const GardenView: React.FC<GardenViewProps> = ({
   onHarvestAll,
   onUnlockPlot,
   onUpdateAfk,
+  onCureThreat,
+  onAdoptHelper,
   onNavigate,
 }) => {
   const sky = getSkyMode(state.t);
@@ -115,7 +151,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
                 onChange={(e) => onUpdateAfk({ autoWater: e.target.checked })}
                 className="accent-[var(--green)]"
               />
-              Tự tưới (&lt;35%)
+              Tự tưới thông minh (&lt;30% bật · &gt;90% ngừng)
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
@@ -203,12 +239,17 @@ export const GardenView: React.FC<GardenViewProps> = ({
                   ? { label: 'Đang úng nước', cls: 'text-sky-700 dark:text-sky-400 font-semibold' }
                   : { label: `Còn ~${remDays.toFixed(1)} ngày`, cls: 'text-[var(--mut)]' };
 
+          const threatDef = plot.threat ? THREATS[plot.threat.id] : null;
+          const isFilling = Boolean(state.autoWaterActive?.[String(idx)]);
+
           return (
             <div
               key={`plot-${idx}`}
-              className="rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2.5"
+              className={`rounded-2xl border-4 bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2.5 ${
+                threatDef ? 'border-rose-600' : 'border-[var(--wood)]'
+              }`}
             >
-              <button onClick={() => onSelectPlot(idx)} className="block w-full text-left cursor-pointer group">
+              <button onClick={() => onSelectPlot(idx)} className="block w-full text-left cursor-pointer group relative">
                 <SceneFrame sky={sky} compact className="transition-transform group-hover:scale-[1.01]">
                   <PlantArt
                     id={plot.id}
@@ -230,11 +271,30 @@ export const GardenView: React.FC<GardenViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between text-xs gap-2">
-                  <span className={status.cls}>{status.label}</span>
+                  <span className={status.cls}>
+                    {status.label}
+                    {isFilling && state.afk.enabled && state.afk.autoWater ? ' · Đang tưới' : ''}
+                  </span>
                   <span className="text-[var(--mut)] tabular-nums">
                     Lớn {pct}% · Ẩm {Math.round(plot.moist)}%
                   </span>
                 </div>
+
+                {threatDef && !dead && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-rose-500/12 border border-rose-500/35 px-2.5 py-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300 truncate">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      {threatDef.name}
+                    </span>
+                    <button
+                      onClick={() => onCureThreat(idx)}
+                      disabled={state.coin < threatDef.cureCostCoin}
+                      className="shrink-0 px-2 py-0.5 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-45 cursor-pointer"
+                    >
+                      Chữa ({threatDef.cureCostCoin} xu)
+                    </button>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <div className="h-2.5 rounded-full bg-[var(--line)] overflow-hidden">
@@ -261,13 +321,71 @@ export const GardenView: React.FC<GardenViewProps> = ({
                       : 'bg-[var(--green)] text-white shadow-[0_3px_0_var(--green-dark)]'
                   }`}
                 >
-                  {ripe ? 'Thu hoạch ngay' : dead ? 'Dọn chậu' : 'Chăm sóc cây'}
+                  {ripe ? 'Thu hoạch ngay' : dead ? 'Dọn luống đất' : 'Chăm sóc luống'}
                 </button>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Beneficial Companion Species Panel */}
+      <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h3 className="font-display font-bold text-lg text-[var(--ink)]">
+              Sinh vật hỗ trợ luống đất
+            </h3>
+            <p className="text-xs text-[var(--mut)]">
+              Giúp tơi đất, giữ ẩm, thụ phấn nhanh lớn và tự động diệt sâu bệnh, dịch bệnh trên vườn.
+            </p>
+          </div>
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+            Tốc độ +{Math.round((getHelperGrowthMult(state) - 1) * 100)}% · Giữ ẩm +
+            {Math.round((1 - getHelperMoistSaveMult(state)) * 100)}%
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {HELPER_KEYS.map((key) => {
+            const hDef = HELPERS[key];
+            const owned = state.helpers?.[key] || 0;
+            const maxed = owned >= hDef.maxCount;
+            const cost = Math.round(hDef.costCoin * (1 + owned * 0.35));
+            const counterNames = hDef.counters.map((cid) => THREATS[cid].name).join(', ');
+
+            return (
+              <div
+                key={key}
+                className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3.5 flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-2 font-display font-bold text-sm text-[var(--ink)]">
+                      {HELPER_ICONS[key]}
+                      <span>{hDef.name}</span>
+                    </div>
+                    <span className="text-xs font-semibold text-[var(--mut)] tabular-nums">
+                      {owned}/{hDef.maxCount}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--mut)] leading-relaxed">{hDef.desc}</p>
+                  <div className="text-[11px] font-medium text-[var(--ink)]">
+                    Khắc chế: {counterNames}
+                  </div>
+                </div>
+                <button
+                  onClick={() => onAdoptHelper(key)}
+                  disabled={maxed || state.coin < cost}
+                  className="btn-tactile w-full py-1.5 rounded-xl bg-[var(--green)] text-white text-xs font-bold shadow-[0_2px_0_var(--green-dark)] disabled:opacity-45 cursor-pointer"
+                >
+                  {maxed ? 'Đã tối đa' : `Thả vào vườn (${cost} xu)`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };
@@ -390,6 +508,7 @@ interface PlantCareViewProps {
   onFeedBag: (bagId: string) => void;
   onFeedUniversal: () => void;
   onUseBoost: () => void;
+  onCureThreat: (plotIdx: number) => void;
   onGoMix: () => void;
 }
 
@@ -403,6 +522,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
   onFeedBag,
   onFeedUniversal,
   onUseBoost,
+  onCureThreat,
   onGoMix,
 }) => {
   const [confirmPull, setConfirmPull] = useState(false);
@@ -533,6 +653,25 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
                 )}
               </div>
             </div>
+
+            {plot.threat && !dead && (
+              <div className="rounded-xl bg-rose-500/12 border border-rose-500/40 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" />
+                    {THREATS[plot.threat.id].kind}: {THREATS[plot.threat.id].name}
+                  </div>
+                  <p className="text-[var(--mut)]">{THREATS[plot.threat.id].desc}</p>
+                </div>
+                <button
+                  onClick={() => onCureThreat(plotIndex)}
+                  disabled={state.coin < THREATS[plot.threat.id].cureCostCoin}
+                  className="btn-tactile px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                >
+                  Chữa ngay ({THREATS[plot.threat.id].cureCostCoin} xu)
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[var(--line)]">
               {ripe && !dead ? (

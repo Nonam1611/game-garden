@@ -1,17 +1,154 @@
 import React, { useState } from 'react';
-import { Check, Copy, KeyRound, Link2, ShieldCheck } from 'lucide-react';
+import { Check, Copy, KeyRound, Link2, Lock, ShieldCheck } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
-import type { GameState } from '../game/types';
+import {
+  CARE_BOOKS,
+  HELPERS,
+  HELPER_KEYS,
+  PLANTS,
+  PLANT_IDS,
+  THREATS,
+  TIERS,
+  WEATHER_INFO,
+} from '../game/data';
+import { getSkyMode, getWeatherAt } from '../game/engine';
+import type { GameState, ViewKey } from '../game/types';
 
 interface McpConnectPanelProps {
   user?: FirebaseUser | null;
   state: GameState;
+  activeView?: ViewKey;
   compact?: boolean;
+}
+
+const UI_ROUTES: Array<{ view: ViewKey; label: string; group: string; summary: string }> = [
+  { view: 'home', label: 'Trang chủ', group: 'Điều hướng chính', summary: 'Tổng quan khu vườn 150 loài cây, thời tiết, điểm danh và lối tắt chức năng.' },
+  { view: 'garden', label: 'Khu vườn', group: 'Điều hướng chính', summary: 'Luống đất trồng trực tiếp, tự tưới thông minh (<30% bật · >90% ngừng), xử lý sâu bệnh và sinh vật hỗ trợ.' },
+  { view: 'gacha', label: 'Quay thẻ', group: 'Điều hướng chính', summary: 'Quay thẻ 150 loài cây qua 6 cấp độ hiếm (Thường → Thần thoại).' },
+  { view: 'book', label: 'Sổ cây', group: 'Điều hướng chính', summary: 'Bộ sưu tập 150 loài cây và nâng cấp 8 đặc tính gen (4 trội · 4 lặn).' },
+  { view: 'market', label: 'Chợ quê', group: 'Điều hướng chính', summary: 'Bán nông sản, giao đơn hàng thương lái và mua 3 tập sách chăm sóc cây.' },
+  { view: 'shop', label: 'Cửa hàng', group: 'Điều hướng chính', summary: 'Trao đổi vé quay, phân vạn năng, thuốc tăng tốc và hộp hạt giống.' },
+  { view: 'task', label: 'Nhiệm vụ & Thành tựu', group: 'Hoạt động phụ', summary: 'Nhiệm vụ ngày, nhiệm vụ tuần và 50 thành tựu tự nâng độ khó.' },
+  { view: 'mix', label: 'Ủ phân NPK', group: 'Hoạt động phụ', summary: 'Phối trộn cỏ vụn, bột xương và vỏ chuối theo tỉ lệ 4 phần.' },
+  { view: 'gene', label: 'Phòng lai giống', group: 'Hoạt động phụ', summary: 'Lai tạo 2 loài cây để mở khóa 30 công thức ẩn và truyền gen.' },
+  { view: 'guide', label: 'Sách chăm cây', group: 'Hoạt động phụ', summary: 'Cẩm nang thời tiết 24h, lịch tưới nước, bảng NPK và di truyền học.' },
+  { view: 'puzzle', label: 'Giải đố & Mẹo', group: 'Hoạt động phụ', summary: 'Lật thẻ trí nhớ, đoán bóng cây và ghép công thức NPK.' },
+  { view: 'help', label: 'Hướng dẫn & MCP', group: 'Hệ thống', summary: 'Cài đặt tốc độ thử nhanh, sáng/tối, âm thanh và kết nối MCP OAuth.' },
+];
+
+export function buildFullUiSnapshot(state: GameState, activeView: ViewKey) {
+  const sky = getSkyMode(state.t);
+  const weather = getWeatherAt(state.t);
+  const hourNow = Math.floor(((state.t % 24) + 24) % 24);
+  const achTiersClaimed = Object.values(state.achClaimed).reduce((a, b) => a + b, 0);
+  const invTotal = Object.values(state.inv).reduce((a, b) => a + b, 0);
+  const activeOrders = state.orders.filter((o) => !o.claimed).length;
+
+  return {
+    appName: 'Vườn Mầm',
+    activeView,
+    theme: state.theme,
+    sound: state.sound,
+    fastMode: state.fast,
+    navigation: UI_ROUTES,
+    environment: {
+      day: state.day + 1,
+      hour: hourNow,
+      sky,
+      weatherKey: weather,
+      weatherName: WEATHER_INFO[weather].name,
+      streak: state.streak,
+    },
+    resources: {
+      coin: state.coin,
+      water: state.water,
+      tickets: state.tk,
+      essence: state.essence,
+      universalFertilizer: state.universal,
+      growthBoost: state.boost,
+      materials: state.m,
+    },
+    afk: {
+      enabled: state.afk.enabled,
+      autoWater: state.afk.autoWater,
+      autoHarvest: state.afk.autoHarvest,
+      autoReplant: state.afk.autoReplant,
+      autoWaterRule: 'Bật tưới khi độ ẩm < 30%, ngừng tưới khi độ ẩm > 90%',
+    },
+    soilPlots: state.plots.map((plot, idx) => {
+      if (!plot) {
+        return { plot: idx + 1, status: 'empty', plantingMedium: 'soil_bed' };
+      }
+      const def = PLANTS[plot.id];
+      const status =
+        plot.health <= 0
+          ? 'dead'
+          : plot.growth >= def.days
+            ? 'ripe'
+            : 'growing';
+      return {
+        plot: idx + 1,
+        status,
+        plantingMedium: 'soil_bed',
+        plantId: plot.id,
+        plantName: def.n,
+        tier: TIERS[def.tier].name,
+        growthDays: Number(plot.growth.toFixed(2)),
+        targetDays: def.days,
+        moisturePct: Math.round(plot.moist),
+        health: Number(plot.health.toFixed(2)),
+        autoWaterActive: Boolean(state.autoWaterActive?.[String(idx)]),
+        threat: plot.threat
+          ? {
+              id: plot.threat.id,
+              name: THREATS[plot.threat.id].name,
+              severity: plot.threat.severity,
+              cureCostCoin: THREATS[plot.threat.id].cureCostCoin,
+            }
+          : null,
+      };
+    }),
+    helpers: HELPER_KEYS.map((key) => ({
+      key,
+      name: HELPERS[key].name,
+      owned: state.helpers?.[key] || 0,
+      maxCount: HELPERS[key].maxCount,
+      growthBonusPct: HELPERS[key].growthBonusPct,
+      moistSavePct: HELPERS[key].moistSavePct,
+      counters: HELPERS[key].counters.map((t) => THREATS[t].name),
+    })),
+    collection: {
+      ownedCount: Object.keys(state.lv).length,
+      totalPlants: PLANT_IDS.length,
+      discoveredRecipes: state.discoveredRecipes.length,
+      totalPulls: state.totalPulls,
+      pity: {
+        rare: state.pityRare,
+        epic: state.pityEpic,
+        legendary: state.pityLeg,
+      },
+    },
+    booksOwned: CARE_BOOKS.filter((b) => state.books[b.id]).map((b) => b.title),
+    inventory: {
+      totalItems: invTotal,
+      uniqueCrops: Object.values(state.inv).filter((v) => v > 0).length,
+      pendingMarketOrders: activeOrders,
+    },
+    progress: {
+      achievementsTiersClaimed: achTiersClaimed,
+      totalThreatsCured: state.stats.totalThreatsCured || 0,
+      totalHarvest: state.stats.totalHarvest,
+      totalWater: state.stats.totalWater,
+      weeklyClaimed: Object.values(state.weekly.claimed || {}).filter(Boolean).length,
+    },
+    capturedAt: new Date().toISOString(),
+  };
 }
 
 export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
   user,
   state,
+  activeView = 'home',
   compact = false,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string>('');
@@ -39,7 +176,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
 
   const handleGenerateLinkCode = async () => {
     if (!user) {
-      setLinkStatus('Hãy đăng nhập Google trước để tạo mã liên kết vườn cá nhân.');
+      setLinkStatus('Hãy đăng nhập Google trước để tạo mã liên kết và đồng bộ toàn bộ giao diện.');
       return;
     }
     setBusy(true);
@@ -58,13 +195,14 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
         day: state.day,
         streak: state.streak,
       };
+      const uiSnapshot = buildFullUiSnapshot(state, activeView);
       const resp = await fetch('/api/mcp/link-token', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({ snapshot }),
+        body: JSON.stringify({ snapshot, uiSnapshot }),
       });
       const data = (await resp.json()) as { linkCode?: string; message?: string };
       if (!resp.ok || !data.linkCode) {
@@ -72,7 +210,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
         return;
       }
       setLinkCode(data.linkCode);
-      setLinkStatus('Đã tạo mã liên kết (hiệu lực 15 phút) và đồng bộ tóm tắt khu vườn.');
+      setLinkStatus('Đã tạo mã liên kết (15 phút) và đồng bộ toàn bộ giao diện web cho AI.');
     } catch {
       setLinkStatus('Lỗi kết nối máy chủ MCP.');
     } finally {
@@ -97,6 +235,30 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
     </div>
   );
 
+  // Strict gate: Do NOT display MCP Server URL or OAuth endpoints before user signs in
+  if (!user) {
+    return (
+      <section className={compact
+        ? 'rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3.5 space-y-2'
+        : 'rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3'
+      }>
+        <div className="flex items-start gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4" />
+          </div>
+          <div className="space-y-1">
+            <h3 className={compact ? 'text-xs font-bold text-[var(--ink)]' : 'font-display font-bold text-lg text-[var(--ink)]'}>
+              Kết nối MCP cho ChatGPT &amp; Claude (OAuth 2.1)
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--mut)] leading-relaxed">
+              Vui lòng <strong>đăng nhập bằng Google</strong> (ở góc trên bên phải) để hiển thị URL máy chủ MCP cá nhân, cấu hình OAuth 2.1 và cho phép AI đọc toàn bộ giao diện web Vườn Mầm.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (compact) {
     return (
       <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3.5 space-y-2.5">
@@ -105,17 +267,15 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
           Liên kết ChatGPT / Claude (MCP OAuth)
         </div>
         {renderCopyRow('mcp-compact', 'MCP Server URL', mcpUrl)}
-        {user && (
-          <button
-            type="button"
-            onClick={() => void handleGenerateLinkCode()}
-            disabled={busy}
-            className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-bold shadow-[0_2px_0_var(--green-dark)] disabled:opacity-50 cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            {busy ? 'Đang tạo mã...' : 'Tạo mã liên kết vườn (15 phút)'}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void handleGenerateLinkCode()}
+          disabled={busy}
+          className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-bold shadow-[0_2px_0_var(--green-dark)] disabled:opacity-50 cursor-pointer"
+        >
+          <KeyRound className="w-3.5 h-3.5" />
+          {busy ? 'Đang đồng bộ...' : 'Đồng bộ toàn bộ UI & tạo mã (15 phút)'}
+        </button>
         {linkCode && (
           <div className="space-y-1">
             {renderCopyRow('link-code', 'Mã dán vào trang cấp quyền OAuth', linkCode)}
@@ -137,7 +297,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
             Kết nối MCP cho ChatGPT &amp; Claude (OAuth 2.1)
           </h3>
           <p className="text-xs sm:text-sm text-[var(--mut)] mt-0.5">
-            Hỗ trợ tự động khám phá OAuth 2.1 (PKCE S256) và Dynamic Client Registration (RFC 7591).
+            Đã đăng nhập <strong>{user.email}</strong>. Các URL MCP bên dưới đã được mở khóa và hỗ trợ AI đọc toàn bộ giao diện web qua công cụ <code>read_full_ui</code>.
           </p>
         </div>
       </div>
@@ -159,7 +319,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
           <strong className="text-[var(--ink)]">Trên Claude:</strong> Settings → Connectors → Add custom connector → dán <code>{mcpUrl}</code> → Claude tự đọc metadata và mở trang cấp quyền OAuth 2.1.
         </div>
         <div>
-          <strong className="text-[var(--ink)]">Lưu ý Vercel:</strong> Hãy đặt biến môi trường <code>MCP_OAUTH_SECRET</code> (chuỗi ngẫu nhiên ≥ 32 ký tự) trong Vercel Project Settings để token OAuth không bị hết hiệu lực giữa các lần khởi động lại serverless.
+          <strong className="text-[var(--ink)]">Đọc toàn bộ giao diện:</strong> Sau khi cấp quyền bằng mã liên kết bên dưới, AI có thể gọi công cụ <code>read_full_ui</code> để xem toàn bộ màn hình, luống đất, sâu bệnh, sinh vật hỗ trợ, trạng thái auto tưới (&lt;30% → &gt;90%) và tiến trình vườn của bạn.
         </div>
       </div>
 
@@ -167,17 +327,12 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
         <button
           type="button"
           onClick={() => void handleGenerateLinkCode()}
-          disabled={busy || !user}
+          disabled={busy}
           className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--green)] text-white text-sm font-semibold shadow-[0_3px_0_var(--green-dark)] disabled:opacity-45 cursor-pointer"
         >
           <KeyRound className="w-4 h-4" />
-          {busy ? 'Đang tạo mã...' : 'Tạo mã liên kết vườn cá nhân (15 phút)'}
+          {busy ? 'Đang đồng bộ...' : 'Đồng bộ toàn bộ giao diện & tạo mã liên kết (15 phút)'}
         </button>
-        {!user && (
-          <p className="text-xs text-[var(--mut)]">
-            Đăng nhập Google ở góc trên bên phải nếu bạn muốn AI đọc thêm tóm tắt khu vườn cá nhân (quyền <code>garden:read</code>).
-          </p>
-        )}
         {linkCode && renderCopyRow('link-code-full', 'Mã liên kết cá nhân (dán khi trang OAuth yêu cầu)', linkCode)}
         {linkStatus && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{linkStatus}</p>}
       </div>

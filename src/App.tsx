@@ -5,8 +5,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -51,10 +53,12 @@ import { getAchievementReward, getAchievementTarget } from './game/achievements'
 import { playSound } from './game/audio';
 import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
 import {
+  HELPERS,
   MATERIAL_KEYS,
   MAX_PLOTS,
   PLANTS,
   PLOT_UNLOCK_COSTS,
+  THREATS,
   TIERS,
   TRAITS,
   WEATHER_INFO,
@@ -89,6 +93,7 @@ import type {
   AfkSummary,
   CareBookDef,
   GameState,
+  HelperKey,
   MaterialKey,
   PullResult,
   ResourceKey,
@@ -124,6 +129,7 @@ export default function App() {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState('Chưa đồng bộ');
   const [dirtyRev, setDirtyRev] = useState(0);
@@ -168,16 +174,55 @@ export default function App() {
     const rep = initialBootRef.current?.afkSummary;
     if (rep && (rep.autoWatered > 0 || rep.autoHarvested > 0)) {
       notify(
-        `Chào mừng trở lại! Treo máy ${rep.hoursElapsed.toFixed(1)}h: tự tưới ${rep.autoWatered} lần, thu hoạch ${rep.autoHarvested} chậu (+${rep.ticketsEarned} vé).`
+        `Chào mừng trở lại! Treo máy ${rep.hoursElapsed.toFixed(1)}h: tự tưới ${rep.autoWatered} lần, thu hoạch ${rep.autoHarvested} luống đất (+${rep.ticketsEarned} vé).`
       );
     }
   }, [notify]);
+
+  const formatAuthError = useCallback((err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    if (code === 'auth/unauthorized-domain') {
+      return `Tên miền "${host}" chưa được cấp phép trong Firebase Auth (Authentication → Settings → Authorized domains).`;
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép pop-up và thử lại.';
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Lỗi mạng khi kết nối Google Sign-In. Vui lòng kiểm tra kết nối và thử lại.';
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return 'Phương thức đăng nhập Google chưa được bật trong Firebase Console.';
+    }
+    if (code === 'auth/invalid-api-key') {
+      return 'Khóa cấu hình Firebase API không hợp lệ.';
+    }
+    return code ? `Đăng nhập Google gặp lỗi (${code}).` : 'Đăng nhập Google đã bị hủy hoặc gặp lỗi.';
+  }, []);
+
+  // Capture redirect sign-in result if popup fallback was triggered on standalone domains
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      notify(msg);
+    });
+  }, [formatAuthError, notify]);
 
   // Auth listener & initial cloud hydration
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
+      if (nextUser) {
+        setAuthError('');
+      }
       if (!nextUser) {
         cloudLoadedUid.current = null;
         setSyncStatus('Chưa đăng nhập');
@@ -258,10 +303,37 @@ export default function App() {
   // --- Account Actions ---
   const handleSignIn = async () => {
     setAuthBusy(true);
+    setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      notify('Đăng nhập Google đã bị hủy hoặc gặp lỗi.');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const isTopLevel =
+        typeof window !== 'undefined' &&
+        (() => {
+          try {
+            return window.self === window.top;
+          } catch {
+            return false;
+          }
+        })();
+      if (code === 'auth/popup-blocked' && isTopLevel) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const msg = formatAuthError(redirectErr);
+          setAuthError(msg);
+          notify(msg);
+          return;
+        }
+      }
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      notify(msg);
     } finally {
       setAuthBusy(false);
     }
@@ -573,7 +645,7 @@ export default function App() {
   const handleQuickSowFromBook = (plantId: string) => {
     const emptyIdx = state.plots.findIndex((p) => p === null);
     if (emptyIdx === -1) {
-      notify('Khu vườn đã kín chậu, hãy thu hoạch hoặc mở thêm ô đất.');
+      notify('Khu vườn đã kín luống đất, hãy thu hoạch hoặc mở thêm ô đất.');
       return;
     }
     setSelectedPlot(emptyIdx);
@@ -631,7 +703,7 @@ export default function App() {
       });
       if (wateredCount === 0) return prev;
       sfx('water');
-      notify(`Đã tưới ${wateredCount} chậu cây.`);
+      notify(`Đã tưới ${wateredCount} luống đất.`);
       markDirty();
       return {
         ...prev,
@@ -708,7 +780,7 @@ export default function App() {
       }
       if (totalPlants === 0) return prev;
       sfx('harvest');
-      notify(`Đã thu hoạch ${totalPlants} chậu cây. Mang ra Chợ quê bán nhé!`);
+      notify(`Đã thu hoạch ${totalPlants} luống đất. Mang ra Chợ quê bán nhé!`);
       markDirty();
       return cur;
     });
@@ -719,7 +791,7 @@ export default function App() {
       const plots = [...prev.plots];
       plots[selectedPlot] = null;
       sfx('click');
-      notify('Đã dọn sạch chậu đất.');
+      notify('Đã dọn sạch luống đất.');
       markDirty();
       return { ...prev, plots };
     });
@@ -830,6 +902,63 @@ export default function App() {
         ...prev,
         coin: prev.coin - cost,
         plots: [...prev.plots, null],
+      };
+    });
+  };
+
+  const handleCureThreat = (plotIdx: number) => {
+    setState((prev) => {
+      const p = prev.plots[plotIdx];
+      if (!p || !p.threat) return prev;
+      const threat = THREATS[p.threat.id];
+      if (prev.coin < threat.cureCostCoin) {
+        notify(`Cần ${threat.cureCostCoin} xu để xử lý ${threat.name}.`);
+        return prev;
+      }
+      const plots = prev.plots.map((item, idx) =>
+        idx === plotIdx && item
+          ? {
+              ...item,
+              threat: null,
+              health: Math.min(5, item.health + 0.5),
+            }
+          : item
+      );
+      sfx('match');
+      notify(`Đã xử lý sạch ${threat.name} ở luống #${plotIdx + 1} (-${threat.cureCostCoin} xu).`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - threat.cureCostCoin,
+        plots,
+        stats: {
+          ...prev.stats,
+          totalThreatsCured: (prev.stats.totalThreatsCured || 0) + 1,
+        },
+      };
+    });
+  };
+
+  const handleAdoptHelper = (helperKey: HelperKey) => {
+    setState((prev) => {
+      const hDef = HELPERS[helperKey];
+      const owned = prev.helpers[helperKey] || 0;
+      if (owned >= hDef.maxCount) return prev;
+      const cost = Math.round(hDef.costCoin * (1 + owned * 0.35));
+      if (prev.coin < cost) {
+        notify(`Cần ${cost} xu để đón thêm ${hDef.name}.`);
+        return prev;
+      }
+      sfx('upgrade');
+      notify(`Đã đón thêm ${hDef.name} về hỗ trợ luống đất (${owned + 1}/${hDef.maxCount}).`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - cost,
+        helpers: {
+          ...prev.helpers,
+          [helperKey]: owned + 1,
+        },
       };
     });
   };
@@ -1396,7 +1525,7 @@ export default function App() {
             <span>
               <strong>Báo cáo treo máy AFK ({afkReport.hoursElapsed.toFixed(1)}h):</strong> tự tưới{' '}
               <strong>{afkReport.autoWatered}</strong> lần, thu hoạch{' '}
-              <strong>{afkReport.autoHarvested}</strong> chậu (+{afkReport.ticketsEarned} vé quay).
+              <strong>{afkReport.autoHarvested}</strong> luống đất (+{afkReport.ticketsEarned} vé quay).
             </span>
             <button
               onClick={() => setAfkReport(undefined)}
@@ -1430,6 +1559,8 @@ export default function App() {
             onHarvestAll={handleHarvestAll}
             onUnlockPlot={handleUnlockPlot}
             onUpdateAfk={handleUpdateAfk}
+            onCureThreat={handleCureThreat}
+            onAdoptHelper={handleAdoptHelper}
             onNavigate={navigate}
           />
         )}
@@ -1454,6 +1585,7 @@ export default function App() {
             onFeedBag={handleFeedBag}
             onFeedUniversal={handleFeedUniversal}
             onUseBoost={handleUseBoost}
+            onCureThreat={handleCureThreat}
             onGoMix={() => navigate('mix')}
           />
         )}
@@ -1547,6 +1679,7 @@ export default function App() {
           <HelpView
             state={state}
             user={user}
+            activeView={view}
             onToggleFast={handleToggleFast}
             onSkipHours={handleSkipHours}
             onToggleTheme={() => {
@@ -1593,8 +1726,10 @@ export default function App() {
         onClose={() => setAccountOpen(false)}
         user={user}
         authBusy={authBusy}
+        authError={authError}
         syncStatus={syncStatus}
         state={state}
+        activeView={view}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onUploadCloud={handleUploadCloud}
