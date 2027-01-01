@@ -129,6 +129,10 @@ function buildCompactSave(state: GameState): Record<string, unknown> {
     specialTraits: state.specialTraits || {},
     specialMats: state.specialMats,
     fertilizers: state.fertilizers,
+    plantLv: state.plantLv || {},
+    battleDeck: (state.battleDeck || []).slice(0, 3),
+    skillMats: state.skillMats,
+    skillLv: state.skillLv || {},
     exhibition: {
       day: state.exhibition.day,
       themeId: state.exhibition.themeId,

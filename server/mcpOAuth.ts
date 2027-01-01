@@ -1838,7 +1838,7 @@ async function executeTool(
         'plant (Chăm sóc từng luống đất)',
         'gacha (Quay thẻ 300 loài cây)',
         'book (Sổ cây, nâng Level 100 & 8 gen di truyền)',
-        'battle (Chinh chiến - đội hình 3 thẻ, 7 hệ khắc chế, nâng cấp 4 kĩ năng & 100 ải)',
+        'battle (Chinh chiến - đội hình 3 thẻ, 7 hệ khắc chế, nâng cấp 4 kĩ năng & 200 ải)',
         'gene (Phòng lai giống 30 công thức ẩn)',
         'market (Chợ quê & sạp sách chăm cây)',
         'shop (Cửa hàng trao đổi)',

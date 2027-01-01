@@ -283,7 +283,7 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
             Kho Nguyên Liệu Nâng Cấp Kĩ Năng
           </h3>
           <span className="text-xs text-[var(--mut)]">
-            Rớt khi thu hoạch, điểm danh 30 ngày, Cửa hàng &amp; thưởng 100 ải.
+            Rớt khi thu hoạch, điểm danh 30 ngày, Cửa hàng &amp; thưởng {BATTLE_STAGES.length} ải.
           </span>
         </div>
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -665,7 +665,9 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
             }`}
           >
             <Crown className="w-3.5 h-3.5" />
-            {bossOnly ? 'Đang xem 10 Ải Trùm' : 'Lọc 10 Ải Trùm'}
+            {bossOnly
+              ? `Đang xem ${BATTLE_CHAPTERS.length} Ải Trùm`
+              : `Lọc ${BATTLE_CHAPTERS.length} Ải Trùm`}
           </button>
         </div>
 

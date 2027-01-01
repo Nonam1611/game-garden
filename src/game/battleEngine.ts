@@ -184,9 +184,10 @@ export function createBattleSession(
     const skills = getPlantBattleSkills(eid, enemySkLvs);
     const baseStats = getPlantBattleStats(eid, enemyLv, [0, 0, 0, 0, 0, 0, 0, 0], 0, 0, enemySkLvs);
     const stageEase = Math.min(1, 0.78 + (stage.index - 1) * 0.012);
-    const hpMult = (isBossSlot ? 1.45 : 0.9) * stageEase;
-    const atkMult = (isBossSlot ? 1.2 : 0.85) * stageEase;
-    const defMult = (isBossSlot ? 1.15 : 0.84) * stageEase;
+    const prestigeMult = stage.index > 100 ? 1 + (stage.index - 100) * 0.0085 : 1;
+    const hpMult = (isBossSlot ? 1.45 : 0.9) * stageEase * prestigeMult;
+    const atkMult = (isBossSlot ? 1.2 : 0.85) * stageEase * prestigeMult;
+    const defMult = (isBossSlot ? 1.15 : 0.84) * stageEase * (1 + Math.max(0, stage.index - 100) * 0.004);
     const maxHp = Math.max(75, Math.round(baseStats.hp * hpMult));
     const startCds: [number, number, number, number] = isBossSlot
       ? [1, 0, 0, 1]
@@ -202,7 +203,7 @@ export function createBattleSession(
       isBoss: isBossSlot,
       maxHp,
       hp: maxHp,
-      shield: stage.chapter === 6 ? Math.round(maxHp * 0.16) : 0,
+      shield: stage.chapter === 6 || stage.chapter === 16 ? Math.round(maxHp * 0.16) : 0,
       atk: Math.max(12, Math.round(baseStats.atk * atkMult)),
       def: Math.max(6, Math.round(baseStats.def * defMult)),
       spd: Math.max(55, Math.round(baseStats.spd * (isBossSlot ? 1.04 : 0.92))),
@@ -411,7 +412,7 @@ function advanceToNextUnit(session: BattleSession): BattleSession {
       return checkOutcome(ambient);
     }
     queue = buildOrder(units);
-    if (ambient.stage.chapter === 4 && turn % 3 === 0) {
+    if ((ambient.stage.chapter === 4 || ambient.stage.chapter === 14) && turn % 3 === 0) {
       const uClone = cloneUnits(ambient.units);
       for (const u of uClone) {
         if (u.alive && u.team === 'player') {
@@ -419,7 +420,11 @@ function advanceToNextUnit(session: BattleSession): BattleSession {
           u.statuses.poisonTurns = Math.max(u.statuses.poisonTurns, 2);
         }
       }
-      ambient = pushLog({ ...ambient, units: uClone }, 'Rừng nấm tung 1 tầng Độc nhẹ!', 'enemy');
+      ambient = pushLog(
+        { ...ambient, units: uClone },
+        ambient.stage.chapter === 14 ? 'Đầm độc tung 1 tầng Độc nhẹ!' : 'Rừng nấm tung 1 tầng Độc nhẹ!',
+        'enemy'
+      );
     }
     ambient = {
       ...ambient,

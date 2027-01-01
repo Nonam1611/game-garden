@@ -120,10 +120,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'battle',
       title: 'Chinh chiến',
-      desc: 'Đội hình 3 thẻ, 7 hệ khắc chế, nâng cấp 4 kĩ năng & 100 ải theo lượt.',
+      desc: 'Đội hình 3 thẻ, 7 hệ khắc chế, nâng cấp 4 kĩ năng & 200 ải theo lượt.',
       icon: <Swords className="w-5 h-5" />,
       accent: 'text-amber-700 dark:text-amber-300 bg-amber-500/15',
-      hint: '100 ải',
+      hint: '200 ải',
     },
     {
       view: 'market',

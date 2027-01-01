@@ -394,7 +394,7 @@ export const SKILL_KIND_META: Record<
   support: { label: 'Phụ', color: '#0369a1', bg: 'rgba(14,165,233,0.14)' },
 };
 
-// --- 10 THEMED CHAPTERS × 10 STAGES = 100 STAGES! ---
+// --- 20 THEMED CHAPTERS × 10 STAGES = 200 STAGES! ---
 export const BATTLE_CHAPTERS: BattleChapterDef[] = [
   { index: 1, name: 'Chương 1 · Đồng Bằng Sớm Mai', subtitle: 'Ải 1 – 10', colorFrom: '#5fa34b', colorTo: '#a7d484' },
   { index: 2, name: 'Chương 2 · Rừng Tre Gió Mát', subtitle: 'Ải 11 – 20', colorFrom: '#2d8a7e', colorTo: '#86cfc2' },
@@ -406,6 +406,16 @@ export const BATTLE_CHAPTERS: BattleChapterDef[] = [
   { index: 8, name: 'Chương 8 · Hỏa Sơn Hoàng Kim', subtitle: 'Ải 71 – 80', colorFrom: '#dc2626', colorTo: '#fbbf24' },
   { index: 9, name: 'Chương 9 · Điện Thần Thoại', subtitle: 'Ải 81 – 90', colorFrom: '#be123c', colorTo: '#fda4af' },
   { index: 10, name: 'Chương 10 · Đấu Trường Vĩnh Hằng', subtitle: 'Ải 91 – 100', colorFrom: '#0284c7', colorTo: '#bae6fd' },
+  { index: 11, name: 'Chương 11 · Rừng Ngân Hà Tím', subtitle: 'Ải 101 – 110', colorFrom: '#6d28d9', colorTo: '#e879f9' },
+  { index: 12, name: 'Chương 12 · Vực Băng Tuyết Cổ', subtitle: 'Ải 111 – 120', colorFrom: '#0e7490', colorTo: '#a5f3fc' },
+  { index: 13, name: 'Chương 13 · Lãnh Địa Bão Cát', subtitle: 'Ải 121 – 130', colorFrom: '#b45309', colorTo: '#fde68a' },
+  { index: 14, name: 'Chương 14 · Đầm Độc Hắc Ám', subtitle: 'Ải 131 – 140', colorFrom: '#4c1d95', colorTo: '#c084fc' },
+  { index: 15, name: 'Chương 15 · Vườn Phượng Hoàng', subtitle: 'Ải 141 – 150', colorFrom: '#b91c1c', colorTo: '#fb923c' },
+  { index: 16, name: 'Chương 16 · Pháo Đài Ngọc Bích', subtitle: 'Ải 151 – 160', colorFrom: '#047857', colorTo: '#6ee7b7' },
+  { index: 17, name: 'Chương 17 · Đỉnh Sấm Sét', subtitle: 'Ải 161 – 170', colorFrom: '#1d4ed8', colorTo: '#93c5fd' },
+  { index: 18, name: 'Chương 18 · Rừng Nguyên Sinh Thiêng', subtitle: 'Ải 171 – 180', colorFrom: '#15803d', colorTo: '#bef264' },
+  { index: 19, name: 'Chương 19 · Thánh Điện Tinh Tú', subtitle: 'Ải 181 – 190', colorFrom: '#9f1239', colorTo: '#f9a8d4' },
+  { index: 20, name: 'Chương 20 · Đỉnh Cao Thần Nông', subtitle: 'Ải 191 – 200', colorFrom: '#78350f', colorTo: '#fcd34d' },
 ];
 
 const CHAPTER_BIOMES: Record<number, { biomes: string[]; rules: string[]; matCycle: SkillMaterialKey[] }> = {
@@ -499,9 +509,99 @@ const CHAPTER_BIOMES: Record<number, { biomes: string[]; rules: string[]; matCyc
     ],
     matCycle: ['skill_codex', 'skill_special_orb', 'skill_passive_root'],
   },
+  11: {
+    biomes: ['Tán cây sao tím', 'Suối bụi thiên hà', 'Thung lũng cực quang'],
+    rules: [
+      'Ánh sao tăng cường cả đòn đánh thường lẫn phản đòn của địch.',
+      'Hãy ưu tiên khống chế (Trói) kẻ nhanh nhất để hạn chế phản đòn.',
+      'Khu vực mở đầu hành trình cao cấp Ải 101–200 với phần thưởng nâng cấp dày hơn.',
+    ],
+    matCycle: ['skill_special_orb', 'skill_active_blade', 'skill_codex'],
+  },
+  12: {
+    biomes: ['Rừng thông tuyết', 'Hồ băng vĩnh cửu', 'Đỉnh sương giá'],
+    rules: [
+      'Không khí lạnh khiến địch bền bỉ hơn; dùng hệ Hỏa hoặc xuyên giáp để bẻ thủ.',
+      'Giữ Năng lượng cho lượt kết liễu để tránh bị phản đòn liên tiếp.',
+      'Nâng cấp Kĩ năng Bị Động giúp giảm sát thương bào mòn.',
+    ],
+    matCycle: ['skill_passive_root', 'skill_support_dew', 'skill_codex'],
+  },
+  13: {
+    biomes: ['Biển cát vàng rực', 'Pháo đài đá sa thạch', 'Mắt bão nhiệt đới'],
+    rules: [
+      'Đội hình địch ưu tiên công nhanh và phản đòn mạnh khi chưa bị khống chế.',
+      'Hệ Thủy và thẻ tạo khiên đội giúp vượt qua bão cát an toàn.',
+      'Tập trung dồn sát thương hạ từng mục tiêu thay vì dàn trải.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_special_orb', 'skill_passive_root'],
+  },
+  14: {
+    biomes: ['Bàu độc cổ đại', 'Vườn nấm dạ quang', 'Đầm lầy sương tím'],
+    rules: [
+      'Mỗi 3 lượt đầm độc tung 1 tầng Độc nhẹ lên toàn đội bạn. Mang thẻ thanh tẩy!',
+      'Kẻ địch hệ Độc xuất hiện dày đặc — hệ Phong và Quang sẽ phát huy tối đa.',
+      'Cẩn thận cộng dồn Độc khi trận kéo dài quá 6 lượt.',
+    ],
+    matCycle: ['skill_passive_root', 'skill_codex', 'skill_support_dew'],
+  },
+  15: {
+    biomes: ['Cánh đồng hoa lửa', 'Tổ phượng rực cháy', 'Tháp mặt trời đỏ'],
+    rules: [
+      'Địch hệ Hỏa có tỉ lệ phản đòn cao hơn — canh hồi máu giữa các đợt tấn công.',
+      'Đội hình hệ Thủy tạo lợi thế +30% sát thương rõ rệt tại đây.',
+      'Các ải Trùm giữa và cuối chương rơi nhiều Cổ Ngữ Kĩ Năng.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_codex', 'skill_special_orb'],
+  },
+  16: {
+    biomes: ['Thành ngọc cổ', 'Sân đấu lục bảo', 'Cổng tịnh thổ'],
+    rules: [
+      'Đối thủ khởi đầu kèm lá chắn ngọc dày. Đem thẻ xuyên giáp hoặc combo nhiều lượt.',
+      'Đánh phá nhanh lớp khiên để ép địch vào thế phòng thủ bị động.',
+      'Tài nguyên phòng thủ và hồi phục rơi dồi dào ở chương này.',
+    ],
+    matCycle: ['skill_passive_root', 'skill_support_dew', 'skill_special_orb'],
+  },
+  17: {
+    biomes: ['Đồi sấm trắng', 'Cột thu lôi cổ', 'Tầng mây giông bão'],
+    rules: [
+      'Tốc độ là yếu tố quyết định — kẻ nhanh hơn sẽ kiểm soát nhịp phản đòn.',
+      'Tận dụng kỹ năng tăng ATK trước khi tung Tuyệt kỹ diện rộng.',
+      'Đa dạng hệ trong đội hình 3 thẻ giúp không bị hụt sát thương.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_special_orb', 'skill_codex'],
+  },
+  18: {
+    biomes: ['Rừng cổ thụ ngàn năm', 'Suối nguồn sự sống', 'Bãi đá rêu linh'],
+    rules: [
+      'Thủ lĩnh cổ thụ có lượng máu lớn cùng khả năng phản đòn khó chịu.',
+      'Kiên nhẫn xoay vòng 4 kĩ năng và giữ đội hình sống sót qua các đợt bùng nổ.',
+      'Thưởng Tinh chất & Vé quay tăng mạnh từ mốc Ải 171 trở đi.',
+    ],
+    matCycle: ['skill_support_dew', 'skill_passive_root', 'skill_codex'],
+  },
+  19: {
+    biomes: ['Bậc thang thiên hà', 'Đền thờ chòm sao', 'Vọng đài ánh sáng'],
+    rules: [
+      'Tập hợp tinh hoa các loài cây bậc cao với sát thương khắc chế sắc bén.',
+      'Phối hợp nhịp nhàng thẻ Hỗ trợ – Chủ động – Tuyệt kỹ để kết liễu Trùm.',
+      'Tỉ lệ rơi nguyên liệu cao cấp và Phân vạn năng đạt mức gần tối đa.',
+    ],
+    matCycle: ['skill_special_orb', 'skill_codex', 'skill_active_blade'],
+  },
+  20: {
+    biomes: ['Thánh địa Thần Nông', 'Cổng vĩnh sinh tối thượng', 'Đỉnh cao muôn loài'],
+    rules: [
+      'Chương cuối cùng (Ải 191–200) quy tụ những thủ lĩnh mạnh nhất vườn mầm.',
+      'Chinh phục Ải 200 để khẳng định đội hình cây mạnh mẽ nhất toàn cõi.',
+      'Phần thưởng xu, tinh chất, vé quay và Cổ Ngữ Kĩ Năng lớn nhất trò chơi.',
+    ],
+    matCycle: ['skill_codex', 'skill_special_orb', 'skill_passive_root'],
+  },
 };
 
-function generate100Stages(): BattleStageDef[] {
+function generate200Stages(): BattleStageDef[] {
   const byTier: string[][] = [[], [], [], [], [], [], []];
   for (const id of PLANT_IDS) {
     const t = Math.min(6, Math.max(0, PLANTS[id]?.tier || 0));
@@ -518,11 +618,14 @@ function generate100Stages(): BattleStageDef[] {
     if (chapter === 7) return [...byTier[3], ...byTier[4].slice(0, 15)];
     if (chapter === 8) return [...byTier[4]];
     if (chapter === 9) return [...byTier[4].slice(12), ...byTier[5]];
+    if (chapter === 10) return [...byTier[5], ...byTier[6]];
+    if (chapter <= 13) return [...byTier[3], ...byTier[4], ...byTier[5]];
+    if (chapter <= 16) return [...byTier[4], ...byTier[5], ...byTier[6]];
     return [...byTier[5], ...byTier[6]];
   };
 
   const stages: BattleStageDef[] = [];
-  for (let idx = 1; idx <= 100; idx++) {
+  for (let idx = 1; idx <= 200; idx++) {
     const chapter = Math.ceil(idx / 10);
     const localIdx = ((idx - 1) % 10) + 1;
     const isBoss = localIdx === 10;
@@ -544,13 +647,13 @@ function generate100Stages(): BattleStageDef[] {
       [primaryMat]: 1 + Math.floor(chapter / 3) + (isBoss ? 2 : 0),
     };
     if (isBoss || localIdx === 5) {
-      previewRewards.tk = Math.min(12, 1 + Math.floor(chapter * 0.7) + (isBoss ? 2 : 0));
+      previewRewards.tk = Math.min(16, 1 + Math.floor(chapter * 0.65) + (isBoss ? 2 : 0));
     }
     if (isBoss && chapter >= 3) {
-      previewRewards.skill_codex = Math.max(1, Math.floor((chapter - 1) / 2));
+      previewRewards.skill_codex = Math.max(1, Math.min(12, Math.floor((chapter - 1) / 2)));
     }
     if (isBoss && chapter >= 5) {
-      previewRewards.universal = chapter >= 9 ? 2 : 1;
+      previewRewards.universal = chapter >= 16 ? 3 : chapter >= 9 ? 2 : 1;
     }
 
     const stageTitle = isBoss
@@ -564,7 +667,7 @@ function generate100Stages(): BattleStageDef[] {
       name: stageTitle,
       biome: chDef.name.replace(/^Chương \d+ · /, ''),
       isBoss,
-      turnsLimit: 12 + Math.floor(chapter * 0.8) + (isBoss ? 4 : 0),
+      turnsLimit: 12 + Math.min(10, Math.floor(chapter * 0.7)) + (isBoss ? 5 : 0),
       enemies: [e1, e2, e3],
       ruleText: isBoss
         ? `Ải trùm Chương ${chapter}! ${chMeta.rules[0]}`
@@ -578,4 +681,4 @@ function generate100Stages(): BattleStageDef[] {
   return stages;
 }
 
-export const BATTLE_STAGES: BattleStageDef[] = generate100Stages();
+export const BATTLE_STAGES: BattleStageDef[] = generate200Stages();
