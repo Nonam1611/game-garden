@@ -51,8 +51,8 @@ async function startServer() {
     handleOAuthRevoke(res);
   });
 
-  // Local Username + PIN auth endpoint (no Firebase Console / OAuth required)
-  app.post('/api/auth/local', (req, res) => {
+  // Local Username + PIN auth endpoint (GET restores HttpOnly session, POST registers/logs in/logs out)
+  app.all('/api/auth/local', (req, res) => {
     void handleLocalAuth(req, res);
   });
 

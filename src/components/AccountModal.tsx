@@ -280,7 +280,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {authTab === 'local' ? (
               <form onSubmit={(e) => void handleSubmitLocal(e)} className="space-y-3">
                 <div className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3 text-xs text-[var(--mut)] leading-relaxed">
-                  Không cần email hay cấu hình OAuth Firebase. Tạo tài khoản để <strong className="text-[var(--ink)]">mở khóa URL MCP &amp; đồng bộ giao diện web</strong> ngay lập tức.
+                  Không cần email hay OAuth Firebase. Tài khoản được <strong className="text-[var(--ink)]">giữ đăng nhập 30 ngày &amp; lưu bền trên trình duyệt này</strong> (không mất khi reload hay máy chủ khởi động lại). Muốn sang thiết bị khác, dùng mã <strong>VM1/JSON</strong> hoặc tab <strong>Google (Cloud)</strong>.
                 </div>
 
                 <div className="flex gap-2 text-xs font-semibold">

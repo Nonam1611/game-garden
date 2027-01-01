@@ -108,6 +108,47 @@ import type {
   WeeklyQuestDef,
 } from './game/types';
 
+const LOCAL_ACCOUNTS_KEY = 'vuon_mam_local_accounts_v1';
+const MAX_STORED_ACCOUNTS = 10;
+
+function normalizeLocalUsername(raw: string): string {
+  return raw.trim().toLowerCase().normalize('NFC').replace(/\s+/g, ' ');
+}
+
+function readLocalAccountVault(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.startsWith('vmu_')) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalAccountToken(username: string, accountToken: string): void {
+  if (!accountToken.startsWith('vmu_')) return;
+  try {
+    const key = normalizeLocalUsername(username);
+    const vault = readLocalAccountVault();
+    delete vault[key];
+    vault[key] = accountToken;
+    const keys = Object.keys(vault);
+    while (keys.length > MAX_STORED_ACCOUNTS) {
+      const oldest = keys.shift();
+      if (oldest) delete vault[oldest];
+    }
+    window.localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(vault));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const initialBootRef = useRef<{ state: GameState; afkSummary?: AfkSummary } | null>(null);
   if (!initialBootRef.current) {
@@ -177,6 +218,42 @@ export default function App() {
   // One-time Firestore connection health check
   useEffect(() => {
     testFirestoreConnection();
+  }, []);
+
+  // Restore local Username+PIN session from HttpOnly cookie across page reloads
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/local', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'fetch' },
+    })
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then(
+        (
+          data: {
+            sessionToken?: string;
+            user?: { uid: string; displayName: string; email: string } | null;
+          } | null
+        ) => {
+          if (cancelled || !data?.user || !data.sessionToken) return;
+          const token = data.sessionToken;
+          setLocalIdentity({
+            provider: 'local',
+            uid: data.user.uid,
+            displayName: data.user.displayName,
+            email: data.user.email,
+            getAuthToken: async () => token,
+          });
+          setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+        }
+      )
+      .catch(() => {
+        // Offline or server unavailable; keep guest mode seamlessly
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Debounced local persistence (avoids synchronous JSON.stringify on every rapid click/tick)
@@ -358,14 +435,26 @@ export default function App() {
     setAuthBusy(true);
     setAuthError('');
     try {
+      const vault = readLocalAccountVault();
+      const accountToken = vault[normalizeLocalUsername(username)];
       const resp = await fetch('/api/auth/local', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, username, pin }),
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'fetch',
+        },
+        body: JSON.stringify({
+          mode,
+          username,
+          pin,
+          ...(accountToken ? { accountToken } : {}),
+        }),
       });
       const rawText = await resp.text();
       let data: {
         sessionToken?: string;
+        accountToken?: string;
         user?: { uid: string; displayName: string; email: string };
         message?: string;
       } = {};
@@ -383,6 +472,9 @@ export default function App() {
         notify(msg);
         return;
       }
+      if (data.accountToken) {
+        saveLocalAccountToken(data.user.displayName, data.accountToken);
+      }
       const token = data.sessionToken;
       setLocalIdentity({
         provider: 'local',
@@ -391,9 +483,9 @@ export default function App() {
         email: data.user.email,
         getAuthToken: async () => token,
       });
-      setSyncStatus('Lưu cục bộ (dùng mã VM1/JSON để chuyển máy)');
+      setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
       sfx('match');
-      notify(`Xin chào ${data.user.displayName}! Đã mở khóa URL MCP & đọc giao diện web.`);
+      notify(`Xin chào ${data.user.displayName}! Tài khoản đã được lưu bền & mở khóa MCP.`);
     } catch {
       const msg = 'Không kết nối được máy chủ xác thực nội bộ.';
       setAuthError(msg);
@@ -456,6 +548,15 @@ export default function App() {
     try {
       if (localIdentity) {
         setLocalIdentity(null);
+        await fetch('/api/auth/local', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'fetch',
+          },
+          body: JSON.stringify({ mode: 'logout' }),
+        }).catch(() => {});
       }
       if (user) {
         await signOut(auth);

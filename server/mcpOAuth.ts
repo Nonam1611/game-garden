@@ -27,7 +27,8 @@ const AUTH_CODE_TTL_SEC = 300; // 5 minutes
 const ACCESS_TOKEN_TTL_SEC = 3600; // 1 hour
 const REFRESH_TOKEN_TTL_SEC = 30 * 24 * 3600; // 30 days
 const LINK_CODE_TTL_SEC = 15 * 60; // 15 minutes
-const LOCAL_SESSION_TTL_SEC = 7 * 24 * 3600; // 7 days
+const LOCAL_SESSION_TTL_SEC = 30 * 24 * 3600; // 30 days
+const LOCAL_SESSION_COOKIE = 'vm_session';
 const MAX_USED_JTIS = 5000;
 const MAX_SNAPSHOTS = 1000;
 const MAX_LOCAL_USERS = 2000;
@@ -346,9 +347,116 @@ function verifyAnyAuthToken(
   return verifyFirebaseIdToken(token);
 }
 
+function readCookie(req: IncomingMessage, name: string): string {
+  const raw = String(req.headers['cookie'] || '');
+  if (!raw) return '';
+  const parts = raw.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const k = part.slice(0, eqIdx).trim();
+    if (k === name) {
+      try {
+        return decodeURIComponent(part.slice(eqIdx + 1).trim());
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
+}
+
+function isHttpsRequest(req: IncomingMessage): boolean {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  if (Boolean(process.env['VERCEL'])) return true;
+  return false;
+}
+
+function buildSessionCookieHeader(req: IncomingMessage, value: string, maxAgeSec: number): string {
+  const attrs = [`${LOCAL_SESSION_COOKIE}=${encodeURIComponent(value)}`, 'Path=/', `Max-Age=${maxAgeSec}`, 'HttpOnly'];
+  if (isHttpsRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  return attrs.join('; ');
+}
+
+function verifyCsrfForCookieMutation(req: IncomingMessage): boolean {
+  if (String(req.headers['x-requested-with'] || '').trim().length > 0) return true;
+  const origin = String(req.headers['origin'] || '').trim();
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers['host'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    if (!expectedHost) return false;
+    return originHost === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+interface SignedAccountPayload extends Record<string, unknown> {
+  uid: string;
+  uk: string;
+  name: string;
+  salt: string;
+  hash: string;
+  cat: string;
+}
+
+function signAccountToken(record: LocalUserRecord): string {
+  return signToken('vmu', {
+    uid: record.uid,
+    uk: record.usernameKey,
+    name: record.displayName,
+    salt: record.salt,
+    hash: record.pinHash,
+    cat: record.createdAt,
+  });
+}
+
+function makeLocalEmail(usernameKey: string): string {
+  const slug = usernameKey.replace(/[^a-z0-9]/g, '').slice(0, 16) || 'gardener';
+  return `${slug}@local.vuonmam`;
+}
+
 export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // Restore active local session from HttpOnly cookie on page reload
+  if (req.method === 'GET') {
+    const cookieToken = readCookie(req, LOCAL_SESSION_COOKIE);
+    if (!cookieToken || !cookieToken.startsWith('vms_')) {
+      sendJson(res, 200, { user: null });
+      return;
+    }
+    const parsed = verifyToken<{ uid: string; email: string; name: string }>(cookieToken, 'vms');
+    if (!parsed?.uid || !parsed?.email) {
+      sendJson(
+        res,
+        200,
+        { user: null },
+        { 'Set-Cookie': buildSessionCookieHeader(req, '', 0) }
+      );
+      return;
+    }
+    sendJson(res, 200, {
+      sessionToken: cookieToken,
+      expiresIn: LOCAL_SESSION_TTL_SEC,
+      user: {
+        uid: parsed.uid,
+        displayName: parsed.name || 'Người làm vườn',
+        email: parsed.email,
+      },
+    });
+    return;
+  }
+
   if (req.method !== 'POST') {
-    sendJson(res, 405, { error: 'method_not_allowed', message: 'Chỉ hỗ trợ POST.' });
+    sendJson(res, 405, { error: 'method_not_allowed', message: 'Chỉ hỗ trợ GET/POST.' });
     return;
   }
 
@@ -362,8 +470,25 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   }
 
   const mode = String(body['mode'] || '').trim();
+
+  if (mode === 'logout') {
+    if (!verifyCsrfForCookieMutation(req)) {
+      sendJson(res, 403, { error: 'csrf_denied', message: 'Yêu cầu đăng xuất không hợp lệ.' });
+      return;
+    }
+    sendJson(
+      res,
+      200,
+      { ok: true },
+      { 'Set-Cookie': buildSessionCookieHeader(req, '', 0) }
+    );
+    return;
+  }
+
   const rawName = String(body['username'] || '').trim().replace(/\s+/g, ' ');
   const pin = String(body['pin'] || '').trim();
+  const suppliedAccountToken =
+    typeof body['accountToken'] === 'string' ? body['accountToken'].trim() : '';
 
   if (mode !== 'register' && mode !== 'login') {
     sendJson(res, 400, { error: 'invalid_mode', message: 'Chế độ đăng nhập không hợp lệ.' });
@@ -391,7 +516,15 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   const limitKey = `${usernameKey}:${ipKey}`;
 
   if (mode === 'register') {
-    if (localUsers.has(usernameKey)) {
+    // Check in-memory cache and optional signed browser vault record
+    let alreadyExists = localUsers.has(usernameKey);
+    if (!alreadyExists && suppliedAccountToken.startsWith('vmu_')) {
+      const existingVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+      if (existingVault && existingVault.uk === usernameKey) {
+        alreadyExists = true;
+      }
+    }
+    if (alreadyExists) {
       sendJson(res, 409, {
         error: 'username_taken',
         message: 'Tên người chơi này đã tồn tại. Hãy chuyển sang tab Đăng nhập.',
@@ -416,8 +549,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     };
     localUsers.set(usernameKey, record);
 
-    const slug = usernameKey.replace(/[^a-z0-9]/g, '').slice(0, 16) || 'gardener';
-    const email = `${slug}@local.vuonmam`;
+    const email = makeLocalEmail(usernameKey);
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionToken = signToken('vms', {
       uid: record.uid,
@@ -425,16 +557,23 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       name: record.displayName,
       exp: nowSec + LOCAL_SESSION_TTL_SEC,
     });
+    const accountToken = signAccountToken(record);
 
-    sendJson(res, 201, {
-      sessionToken,
-      expiresIn: LOCAL_SESSION_TTL_SEC,
-      user: {
-        uid: record.uid,
-        displayName: record.displayName,
-        email,
+    sendJson(
+      res,
+      201,
+      {
+        sessionToken,
+        accountToken,
+        expiresIn: LOCAL_SESSION_TTL_SEC,
+        user: {
+          uid: record.uid,
+          displayName: record.displayName,
+          email,
+        },
       },
-    });
+      { 'Set-Cookie': buildSessionCookieHeader(req, sessionToken, LOCAL_SESSION_TTL_SEC) }
+    );
     return;
   }
 
@@ -447,12 +586,45 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  const existing = localUsers.get(usernameKey);
+  let existing = localUsers.get(usernameKey);
+  if (!existing && suppliedAccountToken.startsWith('vmu_')) {
+    const verifiedVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+    if (
+      verifiedVault &&
+      verifiedVault.uk === usernameKey &&
+      typeof verifiedVault.uid === 'string' &&
+      typeof verifiedVault.salt === 'string' &&
+      typeof verifiedVault.hash === 'string'
+    ) {
+      // Re-hydrate in-memory cache from HMAC-verified salted scrypt credential
+      existing = {
+        uid: verifiedVault.uid,
+        usernameKey: verifiedVault.uk,
+        displayName: String(verifiedVault.name || rawName).slice(0, 32),
+        salt: verifiedVault.salt,
+        pinHash: verifiedVault.hash,
+        createdAt: String(verifiedVault.cat || new Date().toISOString()),
+      };
+      while (localUsers.size >= MAX_LOCAL_USERS) {
+        const first = localUsers.keys().next().value;
+        if (!first) break;
+        localUsers.delete(first);
+      }
+      localUsers.set(usernameKey, existing);
+    } else if (!verifiedVault) {
+      sendJson(res, 401, {
+        error: 'vault_key_changed',
+        message: 'Khóa bảo mật máy chủ (MCP_OAUTH_SECRET) đã thay đổi nên thông tin đăng nhập cũ không còn khớp chữ ký. Khu vườn trên trình duyệt vẫn còn nguyên — hãy chọn "Tạo mới" để đặt lại tên & mã PIN.',
+      });
+      return;
+    }
+  }
+
   if (!existing) {
     recordPinFailure(limitKey);
     sendJson(res, 404, {
       error: 'user_not_found',
-      message: 'Không tìm thấy tài khoản trên phiên máy chủ hiện tại. Hãy chọn "Tạo mới" để đăng ký lại tên & mã PIN.',
+      message: 'Không tìm thấy tài khoản này trên trình duyệt/phiên hiện tại. Hãy chọn "Tạo mới" để đăng ký lại tên & mã PIN (dữ liệu khu vườn vẫn được giữ nguyên trên máy).',
     });
     return;
   }
@@ -468,8 +640,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   }
 
   pinAttempts.delete(limitKey);
-  const slug = existing.usernameKey.replace(/[^a-z0-9]/g, '').slice(0, 16) || 'gardener';
-  const email = `${slug}@local.vuonmam`;
+  const email = makeLocalEmail(existing.usernameKey);
   const nowSec = Math.floor(Date.now() / 1000);
   const sessionToken = signToken('vms', {
     uid: existing.uid,
@@ -477,16 +648,23 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     name: existing.displayName,
     exp: nowSec + LOCAL_SESSION_TTL_SEC,
   });
+  const accountToken = signAccountToken(existing);
 
-  sendJson(res, 200, {
-    sessionToken,
-    expiresIn: LOCAL_SESSION_TTL_SEC,
-    user: {
-      uid: existing.uid,
-      displayName: existing.displayName,
-      email,
+  sendJson(
+    res,
+    200,
+    {
+      sessionToken,
+      accountToken,
+      expiresIn: LOCAL_SESSION_TTL_SEC,
+      user: {
+        uid: existing.uid,
+        displayName: existing.displayName,
+        email,
+      },
     },
-  });
+    { 'Set-Cookie': buildSessionCookieHeader(req, sessionToken, LOCAL_SESSION_TTL_SEC) }
+  );
 }
 
 // --- HTTP Response & Body Helpers ---
