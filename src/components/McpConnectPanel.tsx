@@ -153,6 +153,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
   const [copiedKey, setCopiedKey] = useState<string>('');
   const [linkCode, setLinkCode] = useState<string>('');
   const [linkStatus, setLinkStatus] = useState<string>('');
+  const [linkOk, setLinkOk] = useState<boolean>(true);
   const [busy, setBusy] = useState(false);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -175,11 +176,13 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
 
   const handleGenerateLinkCode = async () => {
     if (!user) {
+      setLinkOk(false);
       setLinkStatus('Hãy đăng nhập (Tên + mã PIN hoặc Google) trước để tạo mã liên kết và đồng bộ toàn bộ giao diện.');
       return;
     }
     setBusy(true);
     setLinkStatus('');
+    setLinkOk(true);
     try {
       const authToken = await user.getAuthToken();
       const snapshot = {
@@ -208,16 +211,20 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
       } catch {
+        setLinkOk(false);
         setLinkStatus(`Máy chủ /api/mcp/link-token phản hồi không hợp lệ (HTTP ${resp.status}).`);
         return;
       }
       if (!resp.ok || !data.linkCode) {
+        setLinkOk(false);
         setLinkStatus(data.message || `Không tạo được mã liên kết lúc này (HTTP ${resp.status}).`);
         return;
       }
       setLinkCode(data.linkCode);
-      setLinkStatus('Đã tạo mã liên kết (15 phút) và đồng bộ toàn bộ giao diện web cho AI.');
+      setLinkOk(true);
+      setLinkStatus('Đã tạo mã liên kết vml_... (15 phút) và đồng bộ toàn bộ giao diện web cho AI.');
     } catch {
+      setLinkOk(false);
       setLinkStatus('Lỗi kết nối máy chủ MCP.');
     } finally {
       setBusy(false);
@@ -283,12 +290,20 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
           {busy ? 'Đang đồng bộ...' : 'Đồng bộ toàn bộ UI & tạo mã (15 phút)'}
         </button>
         {linkCode && (
-          <div className="space-y-1">
-            {renderCopyRow('link-code', 'Mã dán vào trang cấp quyền OAuth', linkCode)}
+          <div className="space-y-1 rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-1">
+            {renderCopyRow('link-code', 'Mã liên kết OAuth (vml_..., dùng dán vào ChatGPT/Claude)', linkCode)}
           </div>
         )}
         {linkStatus && (
-          <p className="text-[11px] text-[var(--mut)] leading-relaxed">{linkStatus}</p>
+          <p
+            className={`text-[11px] leading-relaxed rounded-lg px-2.5 py-2 border font-medium ${
+              linkOk
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-300'
+            }`}
+          >
+            {linkStatus}
+          </p>
         )}
       </div>
     );
@@ -339,8 +354,22 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
           <KeyRound className="w-4 h-4" />
           {busy ? 'Đang đồng bộ...' : 'Đồng bộ toàn bộ giao diện & tạo mã liên kết (15 phút)'}
         </button>
-        {linkCode && renderCopyRow('link-code-full', 'Mã liên kết cá nhân (dán khi trang OAuth yêu cầu)', linkCode)}
-        {linkStatus && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{linkStatus}</p>}
+        {linkCode && (
+          <div className="rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-1">
+            {renderCopyRow('link-code-full', 'Mã liên kết cá nhân (vml_..., dán khi trang OAuth yêu cầu)', linkCode)}
+          </div>
+        )}
+        {linkStatus && (
+          <p
+            className={`text-xs font-medium rounded-lg px-3 py-2 border ${
+              linkOk
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-300'
+            }`}
+          >
+            {linkStatus}
+          </p>
+        )}
       </div>
     </section>
   );

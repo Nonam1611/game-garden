@@ -1074,7 +1074,14 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
   const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const verified = await verifyAnyAuthToken(rawToken);
   if (!verified) {
-    sendJson(res, 401, { error: 'unauthorized', message: 'Vui lòng đăng nhập tài khoản (Tên + mã PIN hoặc Google) trong Vườn Mầm trước.' });
+    const isLocalToken = rawToken.startsWith('vms_');
+    const missingEnvOnVercel = Boolean(process.env['VERCEL']) && !process.env['MCP_OAUTH_SECRET']?.trim();
+    const message = isLocalToken
+      ? missingEnvOnVercel
+        ? 'Phiên đăng nhập nội bộ không khớp vì máy chủ Vercel vừa đổi instance và chưa đặt MCP_OAUTH_SECRET (≥ 32 ký tự). Hãy Đăng xuất rồi đăng nhập lại, hoặc cấu hình MCP_OAUTH_SECRET trên Vercel.'
+        : 'Phiên đăng nhập nội bộ đã hết hạn hoặc máy chủ vừa khởi động lại. Hãy bấm Đăng xuất rồi đăng nhập lại.'
+      : 'Vui lòng đăng nhập tài khoản (Tên + mã PIN hoặc Google) trong Vườn Mầm trước.';
+    sendJson(res, 401, { error: 'unauthorized', message });
     return;
   }
 
