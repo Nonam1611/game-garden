@@ -27,8 +27,12 @@ const AUTH_CODE_TTL_SEC = 300; // 5 minutes
 const ACCESS_TOKEN_TTL_SEC = 3600; // 1 hour
 const REFRESH_TOKEN_TTL_SEC = 30 * 24 * 3600; // 30 days
 const LINK_CODE_TTL_SEC = 15 * 60; // 15 minutes
+const LOCAL_SESSION_TTL_SEC = 7 * 24 * 3600; // 7 days
 const MAX_USED_JTIS = 5000;
 const MAX_SNAPSHOTS = 1000;
+const MAX_LOCAL_USERS = 2000;
+const MAX_FAILED_PIN_ATTEMPTS = 8;
+const PIN_LOCKOUT_MS = 10 * 60 * 1000;
 
 interface GardenSnapshot {
   uid: string;
@@ -48,14 +52,32 @@ interface GardenSnapshot {
   updatedAt: string;
 }
 
+interface LocalUserRecord {
+  uid: string;
+  usernameKey: string;
+  displayName: string;
+  salt: string;
+  pinHash: string;
+  createdAt: string;
+}
+
+interface PinAttemptRecord {
+  count: number;
+  resetAt: number;
+}
+
 const g = globalThis as typeof globalThis & {
   __vmOAuthFallbackSecret?: string;
   __vmUsedAuthCodes?: Map<string, number>;
   __vmGardenSnapshots?: Map<string, GardenSnapshot>;
+  __vmLocalUsers?: Map<string, LocalUserRecord>;
+  __vmPinAttempts?: Map<string, PinAttemptRecord>;
 };
 
 const usedAuthCodes = (g.__vmUsedAuthCodes ??= new Map<string, number>());
 const gardenSnapshots = (g.__vmGardenSnapshots ??= new Map<string, GardenSnapshot>());
+const localUsers = (g.__vmLocalUsers ??= new Map<string, LocalUserRecord>());
+const pinAttempts = (g.__vmPinAttempts ??= new Map<string, PinAttemptRecord>());
 
 function getSigningSecret(): string {
   const fromEnv = process.env['MCP_OAUTH_SECRET'];
@@ -268,6 +290,203 @@ async function verifyFirebaseIdToken(
   } catch {
     return null;
   }
+}
+
+// --- Local Username + PIN Authentication (No Firebase Console / OAuth needed) ---
+function normalizeUsernameKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/\s+/g, ' ');
+}
+
+function hashPin(pin: string, salt: string): string {
+  return crypto.scryptSync(pin, salt, 32).toString('base64url');
+}
+
+function checkPinRateLimit(key: string): boolean {
+  const now = Date.now();
+  const rec = pinAttempts.get(key);
+  if (!rec) return true;
+  if (now >= rec.resetAt) {
+    pinAttempts.delete(key);
+    return true;
+  }
+  return rec.count < MAX_FAILED_PIN_ATTEMPTS;
+}
+
+function recordPinFailure(key: string): void {
+  const now = Date.now();
+  const existing = pinAttempts.get(key);
+  if (!existing || now >= existing.resetAt) {
+    if (pinAttempts.size >= MAX_LOCAL_USERS) {
+      const first = pinAttempts.keys().next().value;
+      if (first) pinAttempts.delete(first);
+    }
+    pinAttempts.set(key, { count: 1, resetAt: now + PIN_LOCKOUT_MS });
+  } else {
+    existing.count += 1;
+  }
+}
+
+function verifyAnyAuthToken(
+  token: string
+): Promise<{ uid: string; email: string; displayName: string } | null> {
+  if (!token) return Promise.resolve(null);
+  if (token.startsWith('vms_')) {
+    const parsed = verifyToken<{ uid: string; email: string; name: string }>(token, 'vms');
+    if (!parsed?.uid || !parsed?.email) return Promise.resolve(null);
+    return Promise.resolve({
+      uid: parsed.uid,
+      email: parsed.email,
+      displayName: parsed.name || 'Người làm vườn',
+    });
+  }
+  return verifyFirebaseIdToken(token);
+}
+
+export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'method_not_allowed', message: 'Chỉ hỗ trợ POST.' });
+    return;
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    const raw = await readRawBody(req, 16 * 1024);
+    body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    sendJson(res, 400, { error: 'invalid_json', message: 'Dữ liệu gửi lên không hợp lệ.' });
+    return;
+  }
+
+  const mode = String(body['mode'] || '').trim();
+  const rawName = String(body['username'] || '').trim().replace(/\s+/g, ' ');
+  const pin = String(body['pin'] || '').trim();
+
+  if (mode !== 'register' && mode !== 'login') {
+    sendJson(res, 400, { error: 'invalid_mode', message: 'Chế độ đăng nhập không hợp lệ.' });
+    return;
+  }
+  if (rawName.length < 2 || rawName.length > 32 || !/^[\p{L}\p{N}_\-.\s]+$/u.test(rawName)) {
+    sendJson(res, 400, {
+      error: 'invalid_username',
+      message: 'Tên người chơi cần từ 2–32 ký tự (chữ, số, dấu cách, _ - .).',
+    });
+    return;
+  }
+  if (pin.length < 4 || pin.length > 24) {
+    sendJson(res, 400, {
+      error: 'invalid_pin',
+      message: 'Mã PIN / mật khẩu cần từ 4–24 ký tự.',
+    });
+    return;
+  }
+
+  const usernameKey = normalizeUsernameKey(rawName);
+  const ipKey = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+    .split(',')[0]
+    .trim();
+  const limitKey = `${usernameKey}:${ipKey}`;
+
+  if (mode === 'register') {
+    if (localUsers.has(usernameKey)) {
+      sendJson(res, 409, {
+        error: 'username_taken',
+        message: 'Tên người chơi này đã tồn tại. Hãy chuyển sang tab Đăng nhập.',
+      });
+      return;
+    }
+    while (localUsers.size >= MAX_LOCAL_USERS) {
+      const first = localUsers.keys().next().value;
+      if (!first) break;
+      localUsers.delete(first);
+    }
+    const uid = `local_${crypto.createHash('sha256').update(usernameKey).digest('hex').slice(0, 16)}`;
+    const salt = crypto.randomBytes(16).toString('base64url');
+    const pinHash = hashPin(pin, salt);
+    const record: LocalUserRecord = {
+      uid,
+      usernameKey,
+      displayName: rawName,
+      salt,
+      pinHash,
+      createdAt: new Date().toISOString(),
+    };
+    localUsers.set(usernameKey, record);
+
+    const slug = usernameKey.replace(/[^a-z0-9]/g, '').slice(0, 16) || 'gardener';
+    const email = `${slug}@local.vuonmam`;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sessionToken = signToken('vms', {
+      uid: record.uid,
+      email,
+      name: record.displayName,
+      exp: nowSec + LOCAL_SESSION_TTL_SEC,
+    });
+
+    sendJson(res, 201, {
+      sessionToken,
+      expiresIn: LOCAL_SESSION_TTL_SEC,
+      user: {
+        uid: record.uid,
+        displayName: record.displayName,
+        email,
+      },
+    });
+    return;
+  }
+
+  // mode === 'login'
+  if (!checkPinRateLimit(limitKey)) {
+    sendJson(res, 429, {
+      error: 'rate_limited',
+      message: 'Thử sai quá nhiều lần. Vui lòng chờ 10 phút rồi thử lại.',
+    });
+    return;
+  }
+
+  const existing = localUsers.get(usernameKey);
+  if (!existing) {
+    recordPinFailure(limitKey);
+    sendJson(res, 404, {
+      error: 'user_not_found',
+      message: 'Không tìm thấy tài khoản trên phiên máy chủ hiện tại. Hãy chọn "Tạo mới" để đăng ký lại tên & mã PIN.',
+    });
+    return;
+  }
+
+  const expectedHash = hashPin(pin, existing.salt);
+  if (!safeTimingEqual(expectedHash, existing.pinHash)) {
+    recordPinFailure(limitKey);
+    sendJson(res, 401, {
+      error: 'wrong_pin',
+      message: 'Mã PIN không chính xác.',
+    });
+    return;
+  }
+
+  pinAttempts.delete(limitKey);
+  const slug = existing.usernameKey.replace(/[^a-z0-9]/g, '').slice(0, 16) || 'gardener';
+  const email = `${slug}@local.vuonmam`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const sessionToken = signToken('vms', {
+    uid: existing.uid,
+    email,
+    name: existing.displayName,
+    exp: nowSec + LOCAL_SESSION_TTL_SEC,
+  });
+
+  sendJson(res, 200, {
+    sessionToken,
+    expiresIn: LOCAL_SESSION_TTL_SEC,
+    user: {
+      uid: existing.uid,
+      displayName: existing.displayName,
+      email,
+    },
+  });
 }
 
 // --- HTTP Response & Body Helpers ---
@@ -852,10 +1071,10 @@ export async function handleCreateLinkToken(req: IncomingMessage, res: ServerRes
     return;
   }
   const authHeader = String(req.headers['authorization'] || '');
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const verified = await verifyFirebaseIdToken(idToken);
+  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const verified = await verifyAnyAuthToken(rawToken);
   if (!verified) {
-    sendJson(res, 401, { error: 'unauthorized', message: 'Vui lòng đăng nhập Google trong Vườn Mầm trước.' });
+    sendJson(res, 401, { error: 'unauthorized', message: 'Vui lòng đăng nhập tài khoản (Tên + mã PIN hoặc Google) trong Vườn Mầm trước.' });
     return;
   }
 

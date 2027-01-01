@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { Clock, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
-import type { User as FirebaseUser } from 'firebase/auth';
-import type { GameState, ViewKey } from '../game/types';
+import type { AuthIdentity, GameState, ViewKey } from '../game/types';
 import { McpConnectPanel } from './McpConnectPanel';
 
 interface HelpViewProps {
   state: GameState;
-  user?: FirebaseUser | null;
+  user?: AuthIdentity | null;
   activeView?: ViewKey;
   onToggleFast: () => void;
   onSkipHours: (hours: number) => void;

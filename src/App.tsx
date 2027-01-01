@@ -91,6 +91,7 @@ import type {
   AchievementDef,
   AfkState,
   AfkSummary,
+  AuthIdentity,
   CareBookDef,
   GameState,
   HelperKey,
@@ -125,14 +126,27 @@ export default function App() {
     bonusTraitUp?: number;
   } | null>(null);
 
-  // Firebase Account & Cloud Sync state
+  // Account & Cloud Sync state (Firebase Google + Local Username/PIN in memory)
   const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [localIdentity, setLocalIdentity] = useState<AuthIdentity | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState('Chưa đồng bộ');
   const [dirtyRev, setDirtyRev] = useState(0);
+
+  const activeIdentity: AuthIdentity | null = localIdentity
+    ? localIdentity
+    : user
+      ? {
+          provider: 'google',
+          uid: user.uid,
+          displayName: user.displayName || user.email?.split('@')[0] || 'Người làm vườn',
+          email: user.email || '',
+          getAuthToken: () => user.getIdToken(),
+        }
+      : null;
 
   const toastTimer = useRef<number | null>(null);
   const cloudLoadedUid = useRef<string | null>(null);
@@ -301,11 +315,61 @@ export default function App() {
   );
 
   // --- Account Actions ---
+  const handleLocalAuth = async (mode: 'register' | 'login', username: string, pin: string) => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const resp = await fetch('/api/auth/local', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, username, pin }),
+      });
+      const data = (await resp.json()) as {
+        sessionToken?: string;
+        user?: { uid: string; displayName: string; email: string };
+        message?: string;
+      };
+      if (!resp.ok || !data.sessionToken || !data.user) {
+        const msg = data.message || 'Không thể đăng nhập tài khoản nội bộ.';
+        setAuthError(msg);
+        notify(msg);
+        return;
+      }
+      const token = data.sessionToken;
+      setLocalIdentity({
+        provider: 'local',
+        uid: data.user.uid,
+        displayName: data.user.displayName,
+        email: data.user.email,
+        getAuthToken: async () => token,
+      });
+      setSyncStatus('Lưu cục bộ (dùng mã VM1/JSON để chuyển máy)');
+      sfx('match');
+      notify(`Xin chào ${data.user.displayName}! Đã mở khóa URL MCP & đọc giao diện web.`);
+    } catch {
+      const msg = 'Không kết nối được máy chủ xác thực nội bộ.';
+      setAuthError(msg);
+      notify(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleImportState = (nextState: GameState) => {
+    const { state: synced, afkSummary } = advanceTickWithReport(nextState);
+    setState(synced);
+    if (afkSummary) setAfkReport(afkSummary);
+    markDirty();
+    sfx('harvest');
+    notify('Đã khôi phục toàn bộ dữ liệu khu vườn từ bản sao lưu!');
+  };
+
   const handleSignIn = async () => {
     setAuthBusy(true);
     setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
+      setLocalIdentity(null);
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -342,9 +406,15 @@ export default function App() {
   const handleSignOut = async () => {
     setAuthBusy(true);
     try {
-      await signOut(auth);
+      if (localIdentity) {
+        setLocalIdentity(null);
+      }
+      if (user) {
+        await signOut(auth);
+      }
+      setAuthError('');
       setAccountOpen(false);
-      notify('Đã đăng xuất tài khoản. Dữ liệu vẫn được giữ trên máy.');
+      notify('Đã đăng xuất tài khoản. Dữ liệu vẫn được giữ an toàn trên máy.');
     } catch {
       notify('Không thể đăng xuất lúc này.');
     } finally {
@@ -1501,7 +1571,7 @@ export default function App() {
             >
               <User className="w-4 h-4 shrink-0" />
               <span className="max-w-[96px] truncate">
-                {user ? user.displayName?.split(' ')[0] || 'Đã lưu' : 'Đăng nhập'}
+                {activeIdentity ? activeIdentity.displayName.split(' ')[0] || 'Đã lưu' : 'Đăng nhập'}
               </span>
             </button>
           </div>
@@ -1678,7 +1748,7 @@ export default function App() {
         {view === 'help' && (
           <HelpView
             state={state}
-            user={user}
+            user={activeIdentity}
             activeView={view}
             onToggleFast={handleToggleFast}
             onSkipHours={handleSkipHours}
@@ -1724,16 +1794,18 @@ export default function App() {
       <AccountModal
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
-        user={user}
+        user={activeIdentity}
         authBusy={authBusy}
         authError={authError}
         syncStatus={syncStatus}
         state={state}
         activeView={view}
-        onSignIn={handleSignIn}
+        onLocalAuth={handleLocalAuth}
+        onSignInGoogle={handleSignIn}
         onSignOut={handleSignOut}
         onUploadCloud={handleUploadCloud}
         onDownloadCloud={handleDownloadCloud}
+        onImportState={handleImportState}
       />
     </div>
   );

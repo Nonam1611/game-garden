@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import { createServer as createViteServer } from 'vite';
 import {
   handleCreateLinkToken,
+  handleLocalAuth,
   handleMcpRequest,
   handleOAuthApprove,
   handleOAuthAuthorizationServer,
@@ -50,7 +51,12 @@ async function startServer() {
     handleOAuthRevoke(res);
   });
 
-  // Signed-in user link token endpoint (verifies Firebase ID token server-side)
+  // Local Username + PIN auth endpoint (no Firebase Console / OAuth required)
+  app.post('/api/auth/local', (req, res) => {
+    void handleLocalAuth(req, res);
+  });
+
+  // Signed-in user link token endpoint (accepts local session token or Firebase ID token)
   app.post('/api/mcp/link-token', (req, res) => {
     void handleCreateLinkToken(req, res);
   });

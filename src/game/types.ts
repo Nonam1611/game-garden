@@ -20,6 +20,14 @@ export type ViewKey =
   | 'guide'
   | 'help';
 
+export interface AuthIdentity {
+  provider: 'google' | 'local';
+  uid: string;
+  displayName: string;
+  email: string;
+  getAuthToken: () => Promise<string>;
+}
+
 export interface PlantDef {
   id: string;
   n: string;

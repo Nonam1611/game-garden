@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Check, Copy, KeyRound, Link2, Lock, ShieldCheck } from 'lucide-react';
-import type { User as FirebaseUser } from 'firebase/auth';
 import {
   CARE_BOOKS,
   HELPERS,
@@ -12,10 +11,10 @@ import {
   WEATHER_INFO,
 } from '../game/data';
 import { getSkyMode, getWeatherAt } from '../game/engine';
-import type { GameState, ViewKey } from '../game/types';
+import type { AuthIdentity, GameState, ViewKey } from '../game/types';
 
 interface McpConnectPanelProps {
-  user?: FirebaseUser | null;
+  user?: AuthIdentity | null;
   state: GameState;
   activeView?: ViewKey;
   compact?: boolean;
@@ -176,13 +175,13 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
 
   const handleGenerateLinkCode = async () => {
     if (!user) {
-      setLinkStatus('Hãy đăng nhập Google trước để tạo mã liên kết và đồng bộ toàn bộ giao diện.');
+      setLinkStatus('Hãy đăng nhập (Tên + mã PIN hoặc Google) trước để tạo mã liên kết và đồng bộ toàn bộ giao diện.');
       return;
     }
     setBusy(true);
     setLinkStatus('');
     try {
-      const idToken = await user.getIdToken();
+      const authToken = await user.getAuthToken();
       const snapshot = {
         coin: state.coin,
         water: state.water,
@@ -200,7 +199,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
+          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({ snapshot, uiSnapshot }),
       });
@@ -251,7 +250,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
               Kết nối MCP cho ChatGPT &amp; Claude (OAuth 2.1)
             </h3>
             <p className="text-xs sm:text-sm text-[var(--mut)] leading-relaxed">
-              Vui lòng <strong>đăng nhập bằng Google</strong> (ở góc trên bên phải) để hiển thị URL máy chủ MCP cá nhân, cấu hình OAuth 2.1 và cho phép AI đọc toàn bộ giao diện web Vườn Mầm.
+              Vui lòng <strong>đăng nhập (Tên + mã PIN hoặc Google)</strong> ở góc trên bên phải để hiển thị URL máy chủ MCP cá nhân, cấu hình OAuth 2.1 và cho phép AI đọc toàn bộ giao diện web Vườn Mầm.
             </p>
           </div>
         </div>
@@ -297,7 +296,7 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
             Kết nối MCP cho ChatGPT &amp; Claude (OAuth 2.1)
           </h3>
           <p className="text-xs sm:text-sm text-[var(--mut)] mt-0.5">
-            Đã đăng nhập <strong>{user.email}</strong>. Các URL MCP bên dưới đã được mở khóa và hỗ trợ AI đọc toàn bộ giao diện web qua công cụ <code>read_full_ui</code>.
+            Đã đăng nhập <strong>{user.displayName}</strong> ({user.provider === 'local' ? 'Tài khoản nội bộ' : user.email}). Các URL MCP bên dưới đã được mở khóa và hỗ trợ AI đọc toàn bộ giao diện web qua công cụ <code>read_full_ui</code>.
           </p>
         </div>
       </div>
