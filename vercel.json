@@ -1,0 +1,57 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "installCommand": "npm install",
+  "rewrites": [
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/oauth-meta?kind=resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "/api/oauth-meta?kind=resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/oauth-meta?kind=server"
+    },
+    {
+      "source": "/oauth/register",
+      "destination": "/api/oauth?action=register"
+    },
+    {
+      "source": "/oauth/authorize",
+      "destination": "/api/oauth?action=authorize"
+    },
+    {
+      "source": "/oauth/authorize/approve",
+      "destination": "/api/oauth?action=approve"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "/api/oauth?action=token"
+    },
+    {
+      "source": "/oauth/revoke",
+      "destination": "/api/oauth?action=revoke"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/mcp/",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

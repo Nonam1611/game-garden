@@ -1,4 +1,5 @@
 import type {
+  CareBookDef,
   MaterialKey,
   PlantDef,
   ResourceKey,
@@ -6,6 +7,7 @@ import type {
   TierDef,
   TraitDef,
   WeatherKey,
+  WeeklyQuestDef,
 } from './types';
 
 export const TIERS: TierDef[] = [
@@ -15,8 +17,8 @@ export const TIERS: TierDef[] = [
     color: '#6e7681',
     bgSoft: 'rgba(110, 118, 129, 0.14)',
     rate: 45,
-    basePrice: 14,
-    sellBonusDrop: 4,
+    basePrice: 16,
+    sellBonusDrop: 5,
     recycleEssence: 3,
   },
   {
@@ -25,9 +27,9 @@ export const TIERS: TierDef[] = [
     color: '#2e8b46',
     bgSoft: 'rgba(46, 139, 70, 0.14)',
     rate: 28,
-    basePrice: 26,
-    sellBonusDrop: 8,
-    recycleEssence: 6,
+    basePrice: 32,
+    sellBonusDrop: 9,
+    recycleEssence: 7,
   },
   {
     index: 2,
@@ -35,9 +37,9 @@ export const TIERS: TierDef[] = [
     color: '#2570c4',
     bgSoft: 'rgba(37, 112, 196, 0.14)',
     rate: 17,
-    basePrice: 52,
-    sellBonusDrop: 14,
-    recycleEssence: 14,
+    basePrice: 68,
+    sellBonusDrop: 16,
+    recycleEssence: 16,
   },
   {
     index: 3,
@@ -45,9 +47,9 @@ export const TIERS: TierDef[] = [
     color: '#7e42c9',
     bgSoft: 'rgba(126, 66, 201, 0.14)',
     rate: 7,
-    basePrice: 115,
-    sellBonusDrop: 24,
-    recycleEssence: 30,
+    basePrice: 160,
+    sellBonusDrop: 28,
+    recycleEssence: 36,
   },
   {
     index: 4,
@@ -55,9 +57,9 @@ export const TIERS: TierDef[] = [
     color: '#c98008',
     bgSoft: 'rgba(201, 128, 8, 0.16)',
     rate: 2.5,
-    basePrice: 280,
-    sellBonusDrop: 45,
-    recycleEssence: 65,
+    basePrice: 420,
+    sellBonusDrop: 50,
+    recycleEssence: 80,
   },
   {
     index: 5,
@@ -65,11 +67,21 @@ export const TIERS: TierDef[] = [
     color: '#d42a4b',
     bgSoft: 'rgba(212, 42, 75, 0.16)',
     rate: 0.5,
-    basePrice: 780,
-    sellBonusDrop: 85,
-    recycleEssence: 150,
+    basePrice: 1200,
+    sellBonusDrop: 90,
+    recycleEssence: 180,
   },
 ];
+
+// Tier-scaled base growth durations (higher tier = significantly longer growth!)
+const TIER_DAY_BASE: Record<number, number> = {
+  0: 6,
+  1: 10,
+  2: 16,
+  3: 23,
+  4: 32,
+  5: 44,
+};
 
 export const MATERIALS: Record<MaterialKey, { name: string; nutrient: string; short: string; color: string }> = {
   co: { name: 'Cỏ vụn', nutrient: 'Đạm (N)', short: 'N', color: '#4d9a32' },
@@ -91,6 +103,7 @@ export const RESOURCE_NAMES: Record<ResourceKey, string> = {
   chuoi: 'vỏ chuối',
 };
 
+// Expanded 8 genetic traits (4 Gen trội + 4 Gen lặn)
 export const TRAITS: TraitDef[] = [
   {
     index: 0,
@@ -98,35 +111,71 @@ export const TRAITS: TraitDef[] = [
     geneType: 'trội',
     code: 'G',
     effectPerLevel: 'tốc độ lớn +10%',
-    summary: 'Thân vươn khỏe, rút ngắn thời gian đến ngày thu hoạch.',
+    summary: 'Thân vươn khỏe, rút ngắn rõ rệt thời gian sinh trưởng.',
     bonusPercent: 10,
   },
   {
     index: 1,
+    name: 'Sai quả',
+    geneType: 'trội',
+    code: 'Y',
+    effectPerLevel: 'giá bán +18% & +10% thêm quả',
+    summary: 'Hoa nở đều, quả mọng nặng tay và bán giá cao hơn ở Chợ.',
+    bonusPercent: 18,
+  },
+  {
+    index: 2,
+    name: 'Quang hợp mạnh',
+    geneType: 'trội',
+    code: 'P',
+    effectPerLevel: 'hiệu quả phân +15% & +10% tốc độ khi nắng',
+    summary: 'Hấp thụ ánh nắng và phân NPK tối đa, phát triển vọt dưới trời quang.',
+    bonusPercent: 15,
+  },
+  {
+    index: 3,
+    name: 'Thu hoạch vàng',
+    geneType: 'trội',
+    code: 'V',
+    effectPerLevel: '+10% cơ hội rớt thêm tinh chất & xu khi hái',
+    summary: 'Cây tích lũy năng lượng quý, thu hoạch thêm xu và tinh chất.',
+    bonusPercent: 10,
+  },
+  {
+    index: 4,
     name: 'Chịu hạn',
     geneType: 'lặn',
     code: 'd',
     effectPerLevel: 'đất khô chậm hơn 10%',
-    summary: 'Rễ giữ ẩm sâu, ít mất nước hơn khi trời nắng gắt.',
+    summary: 'Rễ giữ ẩm sâu, bền bỉ trong những ngày nắng gắt.',
     bonusPercent: 10,
   },
   {
-    index: 2,
-    name: 'Sai quả',
-    geneType: 'trội',
-    code: 'Y',
-    effectPerLevel: 'giá bán +18% & thêm sản lượng',
-    summary: 'Quả mọng hoa nở đều, bán được giá cao hơn ở Chợ quê.',
-    bonusPercent: 18,
-  },
-  {
-    index: 3,
+    index: 5,
     name: 'Kháng bệnh',
     geneType: 'lặn',
     code: 'r',
-    effectPerLevel: 'giảm mất sức khỏe 12%',
-    summary: 'Sức đề kháng dẻo dai, tăng nhẹ cơ hội rớt vé khi thu hoạch.',
+    effectPerLevel: 'giảm mất sức khỏe 12% & +6% rớt vé',
+    summary: 'Đề kháng dẻo dai, ít héo úa khi lỡ quên tưới nước.',
     bonusPercent: 12,
+  },
+  {
+    index: 6,
+    name: 'Ưa ẩm tự nhiên',
+    geneType: 'lặn',
+    code: 'm',
+    effectPerLevel: 'hấp thụ nước +12% & giảm úng',
+    summary: 'Tưới nước hoặc trời mưa đều hồi ẩm sâu và khó bị thối rễ.',
+    bonusPercent: 12,
+  },
+  {
+    index: 7,
+    name: 'Bất tử di truyền',
+    geneType: 'lặn',
+    code: 'h',
+    effectPerLevel: '+10% kế thừa gen & +5% đột biến bậc cao',
+    summary: 'Khi đưa vào Phòng lai giống, đời con dễ thừa hưởng gen tốt hơn.',
+    bonusPercent: 10,
   },
 ];
 
@@ -140,31 +189,31 @@ export const WEATHER_INFO: Record<
   gat: { name: 'Nắng gắt', dryMult: 1.7, desc: 'Đất khô nhanh, hãy kiểm tra tưới nước.' },
 };
 
-// Base 20 plants from the original prototype
+// Base 20 plants
 const BASE_PLANTS: Record<
   string,
   { n: string; e: string; days: number; water: number; mix: Record<MaterialKey, number>; tip: string }
 > = {
-  cachua: { n: 'Cà chua', e: '🍅', days: 12, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Tưới vào gốc, tránh làm ướt lá. Cần nhiều kali để đậu quả ngọt.' },
-  huongduong: { n: 'Hướng dương', e: '🌻', days: 10, water: 2, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Ưa nắng cả ngày. Cần thêm lân để bộ rễ khỏe và hoa to.' },
-  raumuong: { n: 'Rau muống', e: '🥬', days: 6, water: 3, mix: { co: 3, xuong: 1, chuoi: 0 }, tip: 'Rất thích ẩm. Bón giàu đạm để thân lá xanh non.' },
-  hoahong: { n: 'Hoa hồng', e: '🌹', days: 14, water: 1, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Đất thoát nước tốt, không để úng. Cần lân để ra nụ.' },
-  ot: { n: 'Ớt', e: '🌶️', days: 12, water: 1, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Chịu hạn khá, sợ úng. Kali giúp quả chắc và cay.' },
-  dualeo: { n: 'Dưa leo', e: '🥒', days: 9, water: 3, mix: { co: 2, xuong: 0, chuoi: 2 }, tip: 'Cần làm giàn cho dây leo và giữ đất luôn ẩm.' },
-  dautay: { n: 'Dâu tây', e: '🍓', days: 13, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Thích mát. Đừng để quả chạm đất ẩm kẻo thối.' },
-  carot: { n: 'Cà rốt', e: '🥕', days: 11, water: 1, mix: { co: 0, xuong: 2, chuoi: 2 }, tip: 'Cần đất tơi xốp. Thừa đạm thì tốt lá mà củ nhỏ.' },
-  xalach: { n: 'Xà lách', e: '🥗', days: 7, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Ưa mát, tránh nắng gắt. Ăn lá nên cần đạm.' },
-  bap: { n: 'Bắp', e: '🌽', days: 14, water: 2, mix: { co: 2, xuong: 1, chuoi: 1 }, tip: 'Cây phàm ăn, cần nhiều đạm lúc vươn thân. Nên trồng theo cụm để dễ thụ phấn.' },
-  bido: { n: 'Bí đỏ', e: '🎃', days: 15, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Dây bò lan, cần chỗ rộng và nhiều kali.' },
-  duahau: { n: 'Dưa hấu', e: '🍉', days: 15, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Ưa nắng. Giảm nước khi quả gần chín để ngọt hơn.' },
-  khoaitay: { n: 'Khoai tây', e: '🥔', days: 13, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Củ lớn dưới đất, cần vun gốc và tránh úng.' },
+  cachua: { n: 'Cà chua', e: '🍅', days: 7, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Tưới vào gốc, tránh làm ướt lá. Cần nhiều kali để đậu quả ngọt.' },
+  huongduong: { n: 'Hướng dương', e: '🌻', days: 11, water: 2, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Ưa nắng cả ngày. Cần thêm lân để bộ rễ khỏe và hoa to.' },
+  raumuong: { n: 'Rau muống', e: '🥬', days: 5, water: 3, mix: { co: 3, xuong: 1, chuoi: 0 }, tip: 'Rất thích ẩm. Bón giàu đạm để thân lá xanh non.' },
+  hoahong: { n: 'Hoa hồng', e: '🌹', days: 16, water: 1, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Đất thoát nước tốt, không để úng. Cần lân để ra nụ.' },
+  ot: { n: 'Ớt', e: '🌶️', days: 7, water: 1, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Chịu hạn khá, sợ úng. Kali giúp quả chắc và cay.' },
+  dualeo: { n: 'Dưa leo', e: '🥒', days: 10, water: 3, mix: { co: 2, xuong: 0, chuoi: 2 }, tip: 'Cần làm giàn cho dây leo và giữ đất luôn ẩm.' },
+  dautay: { n: 'Dâu tây', e: '🍓', days: 15, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Thích mát. Đừng để quả chạm đất ẩm kẻo thối.' },
+  carot: { n: 'Cà rốt', e: '🥕', days: 6, water: 1, mix: { co: 0, xuong: 2, chuoi: 2 }, tip: 'Cần đất tơi xốp. Thừa đạm thì tốt lá mà củ nhỏ.' },
+  xalach: { n: 'Xà lách', e: '🥗', days: 5, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Ưa mát, tránh nắng gắt. Ăn lá nên cần đạm.' },
+  bap: { n: 'Bắp', e: '🌽', days: 11, water: 2, mix: { co: 2, xuong: 1, chuoi: 1 }, tip: 'Cây phàm ăn, cần nhiều đạm lúc vươn thân. Nên trồng theo cụm để dễ thụ phấn.' },
+  bido: { n: 'Bí đỏ', e: '🎃', days: 17, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Dây bò lan, cần chỗ rộng và nhiều kali.' },
+  duahau: { n: 'Dưa hấu', e: '🍉', days: 18, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Ưa nắng. Giảm nước khi quả gần chín để ngọt hơn.' },
+  khoaitay: { n: 'Khoai tây', e: '🥔', days: 10, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Củ lớn dưới đất, cần vun gốc và tránh úng.' },
   cucai: { n: 'Củ cải đỏ', e: '🔴', days: 5, water: 2, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Lớn rất nhanh, giữ ẩm đều để củ không xốp.' },
-  hanh: { n: 'Hành lá', e: '🧅', days: 6, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Cắt lá ăn dần, thích đạm.' },
-  bapcai: { n: 'Bắp cải', e: '🥬', days: 13, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Ưa mát, cần đạm để cuộn bắp chắc.' },
-  catim: { n: 'Cà tím', e: '🍆', days: 13, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Ưa nóng, quả nặng nên cần chống đỡ.' },
-  dauque: { n: 'Đậu que', e: '🫛', days: 9, water: 2, mix: { co: 0, xuong: 2, chuoi: 2 }, tip: 'Rễ tự cố định đạm, đừng bón thừa N.' },
-  cuc: { n: 'Cúc họa mi', e: '🌼', days: 9, water: 1, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Chịu hạn tốt, cần nắng.' },
-  tulip: { n: 'Tulip', e: '🌷', days: 12, water: 1, mix: { co: 0, xuong: 3, chuoi: 1 }, tip: 'Thích mát, đất thoát nước để củ không thối.' },
+  hanh: { n: 'Hành lá', e: '🧅', days: 5, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Cắt lá ăn dần, thích đạm.' },
+  bapcai: { n: 'Bắp cải', e: '🥬', days: 11, water: 2, mix: { co: 3, xuong: 0, chuoi: 1 }, tip: 'Ưa mát, cần đạm để cuộn bắp chắc.' },
+  catim: { n: 'Cà tím', e: '🍆', days: 11, water: 2, mix: { co: 1, xuong: 1, chuoi: 2 }, tip: 'Ưa nóng, quả nặng nên cần chống đỡ.' },
+  dauque: { n: 'Đậu que', e: '🫛', days: 6, water: 2, mix: { co: 0, xuong: 2, chuoi: 2 }, tip: 'Rễ tự cố định đạm, đừng bón thừa N.' },
+  cuc: { n: 'Cúc họa mi', e: '🌼', days: 10, water: 1, mix: { co: 1, xuong: 2, chuoi: 1 }, tip: 'Chịu hạn tốt, cần nắng.' },
+  tulip: { n: 'Tulip', e: '🌷', days: 16, water: 1, mix: { co: 0, xuong: 3, chuoi: 1 }, tip: 'Thích mát, đất thoát nước để củ không thối.' },
 };
 
 const BASE_TIERS: Record<string, number> = {};
@@ -182,16 +231,36 @@ const ARCHETYPE_INFO: Record<string, [number, string]> = {
   lan: [1, 'Ưa ẩm nhẹ và bóng râm.'],
 };
 
-// 30 additional plants across all 6 tiers (total 50 plants!)
+// First 30 extra plants + 50 BRAND NEW plants = 80 extra rows -> 100 TOTAL PLANTS!
 const EXTRA_ROWS = `tiato|Tía tô|🌿|0|xalach|#a6d46a>#a45a9c,#7fbd4c>#8a3f86,#68a83f>#6e2f6c
 khoailang|Khoai lang|🍠|0|khoaitay|#d9ae6a>#a8455a
 cucaitrang|Củ cải trắng|🥢|0|cucai|#d6294f>#f6f2e4,#b0476a>#6a9a4a
 otvang|Ớt vàng|🫑|0|ot|#d62f22>#f5c016
+caingot|Cải ngọt|🥬|0|bapcai|#a8d58a>#9be06e,#4f8f6a>#3f8d4e
+caithia|Cải thìa|🥬|0|xalach|#a6d46a>#c7e89b,#68a83f>#4d9950
+rauden|Rau dền đỏ|🌿|0|raumuong|#7cb35c>#a84a68,#8fd14f>#b8325a
+mongtoi|Mồng tơi|🍃|0|raumuong|#8fd14f>#478a4e
+raumui|Rau mùi|🌿|0|carot|#ee7b22>#b89b6e
+hela|Hẹ lá|🧅|0|hanh|#eef3d8>#dcebc9
+suploxanh|Súp lơ xanh|🥦|0|bapcai|#a8d58a>#2f6e3a,#6fa862>#1d4d25
+cuden|Củ dền|🟣|0|cucai|#d6294f>#8e2048
+daubap|Đậu bắp|🫛|0|dauque|#5fae33>#488a32,#9ccc6a>#7ab85a
+suhao|Su hào|🟢|0|bapcai|#a8d58a>#b6d9a8,#6fa862>#8cb37a
 cachuaden|Cà chua đen|🍅|1|cachua|#d9382b>#5a2438
 khoqua|Khổ qua|🥒|1|dualeo|#2e6b2f>#86b83a,#9cc46a>#d8ee9a
 catimtrang|Cà tím trắng|🍆|1|catim|#5b2a78>#efe9d6
 baptim|Bắp tím|🌽|1|bap|#f2c230>#6d2f6e,#c99714>#d39ad0
 oaihuong|Oải hương|💐|1|spike|#8d6bd1
+cachuavang|Cà chua vàng|🍅|1|cachua|#d9382b>#f0b81e,#d98a2b>#e89c14
+cachuabi|Cà chua bi|🍅|1|cachua|#d9382b>#f04e32
+bixanh|Bí xanh|🥒|1|bido|#e87b1e>#6a9c5a,#a9550f>#426e37
+muophuong|Mướp hương|🥒|1|dualeo|#2e6b2f>#5f9638
+bausao|Bầu sao|🍈|1|dualeo|#2e6b2f>#a6c98a,#9cc46a>#f0f5d8
+cusan|Củ sắn|🥔|1|khoaitay|#d9ae6a>#c7b299
+hanhtim|Hành tím|🧅|1|hanh|#eef3d8>#a84f78
+duabaotu|Dưa bao tử|🥒|1|dualeo|#2e6b2f>#3d7d3f
+hd_do|Hướng dương đỏ|🌺|1|huongduong|#f7b500>#c9382e,#ffd02e>#eb6a5a
+cucvantho|Cúc vạn thọ|🌼|1|cuc|#fff>#f7a21b,#f4c20d>#b85c00
 chanh|Chanh|🍋|2|tree|#c9dc2a
 cam|Cam|🍊|2|tree|#f58a12
 dua|Dứa|🍍|2|dua|#eda51c
@@ -200,31 +269,62 @@ hoadao|Hoa đào|🌸|2|tree|*#ff8fb1
 hongvang|Hồng vàng|🌼|2|hoahong|#c4163f>#f0ad00,#c81e4a>#f0ad00,#ff8aa5>#fff0a8
 sen|Sen hồng|🪷|2|lotus|#f47ca6
 dualuoi|Dưa lưới|🍈|2|duahau|#2f7d3a>#d9c98a,#174d24>#f6ecc4
+mit|Mít tố nữ|🍈|2|tree|#c7a436
+oihong|Ổi hồng|🍐|2|tree|#7ec45a
+buoi|Bưởi da xanh|🍊|2|tree|#59a646
+quytduong|Quýt đường|🍊|2|tree|#f07218
+luudo|Lựu đỏ|🍎|2|tree|#bf2438
+sungmy|Sung Mỹ|🟣|2|tree|#7b3a70
+cuchong|Cúc họa mi hồng|🌸|2|cuc|#fff>#f7a4be,#f4c20d>#e8a000
+tuliptrang|Tulip trắng|🌷|2|tulip|#e5484d>#f5f2ea,#f5b301>#ece8dc,#c453b8>#fff9f0
+hongphan|Hồng phấn|🌹|2|hoahong|#c4163f>#f08ca8,#c81e4a>#f08ca8,#ff8aa5>#ffe0ea
+sentrang|Sen trắng|🪷|2|lotus|#f2f4f8
 tao|Táo|🍎|3|tree|#d72f2f
 xoai|Xoài|🥭|3|tree|#f4b41a
 thanhlong|Thanh long|🐉|3|long|#e0246f
 chuoi|Chuối|🍌|3|chuoi|#f4cf2c
 lanho|Lan hồ điệp|🌺|3|lan|#d65ac0
 tulipden|Tulip đen|🌷|3|tulip|#e5484d>#3b1d3f,#f5b301>#522650,#c453b8>#2c1430
+saurieng|Sầu riêng|🍈|3|tree|#9fa832
+vaithieu|Vải thiều|🍒|3|tree|#d6324f
+nhanlong|Nhãn lồng|🟤|3|tree|#c49354
+chomchom|Chôm chôm|🔴|3|tree|#e03a3a
+mangcut|Măng cụt|🟣|3|tree|#57214c
+dautam|Dâu tằm|🫐|3|dautay|#d92d3a>#451c4f,#ffe48a>#9c68a8
+thanhlongvang|Thanh long vàng|🐉|3|long|#f2b818
+lanvunu|Lan vũ nữ|🌻|3|lan|#f5be1b
 hongxanh|Hồng xanh|💠|4|hoahong|#c4163f>#2460d8,#c81e4a>#2460d8,#ff8aa5>#a8d4ff
 senvang|Sen vàng|👑|4|lotus|#ffc51a
 anhdao|Anh đào|💮|4|tree|*#ffd3e2
 dautrang|Dâu bạch tuyết|❄️|4|dautay|#d92d3a>#fff0f2
+hongden|Hồng đen|🖤|4|hoahong|#c4163f>#2a1d30,#c81e4a>#3c2845,#ff8aa5>#8d6a9c
+senngoc|Sen ngọc bích|💚|4|lotus|#32c49e
+anhdaovang|Anh đào vàng|✨|4|tree|*#ffe169
+dautim|Dâu tím đêm|🔮|4|dautay|#d92d3a>#5c32a8,#ffe48a>#c9a8ff
+daohongngoc|Đào hồng ngọc|💎|4|tree|#eb467e
+tulipcauvong|Tulip cầu vồng|🌈|4|tulip|#e5484d>#ff5e78,#f5b301>#48c9b0,#c453b8>#9b59b6
+hd_nhatthuc|Hướng dương nhật thực|🌑|4|huongduong|#f7b500>#e86f1e,#ffd02e>#ffd452,#5a3718>#1f1a2e
 tiendao|Tiên đào|🍑|5|tree|#ff8f8f
 lienhoa|Liên hoa lửa|🔥|5|lotus|#ff4a1f
-phale|Hướng dương pha lê|💎|5|huongduong|#f7b500>#35d6e8,#ffd02e>#b8f6ff,#5a3718>#3a4fb0`;
+phale|Hướng dương pha lê|💎|5|huongduong|#f7b500>#35d6e8,#ffd02e>#b8f6ff,#5a3718>#3a4fb0
+lienhoabang|Liên hoa băng|❄️|5|lotus|#66d9ff
+bachdaotien|Bạch đào tiên|☁️|5|tree|*#f4f7ff
+phuonghoang|Phượng hoàng hoa|🔥|5|lan|#ff5e1a
+thaiduong|Thái dương thần thảo|☀️|5|huongduong|#f7b500>#ff8800,#ffd02e>#fff08a,#5a3718>#b83010
+nguyetque|Nguyệt quế thiên hà|🌌|5|tree|*#9b82ff`;
 
 const builtPlants: Record<string, PlantDef> = {};
 
 Object.entries(BASE_PLANTS).forEach(([id, info]) => {
+  const tier = BASE_TIERS[id] ?? 0;
   builtPlants[id] = {
     id,
     ...info,
-    tier: BASE_TIERS[id] ?? 0,
+    tier,
   };
 });
 
-EXTRA_ROWS.split('\n').forEach((row) => {
+EXTRA_ROWS.split('\n').forEach((row, idx) => {
   const [id, n, e, tStr, archetype, colorSpec] = row.split('|');
   const tier = Number(tStr);
   const base = BASE_PLANTS[archetype];
@@ -236,15 +336,17 @@ EXTRA_ROWS.split('\n').forEach((row) => {
         .filter((pair) => pair.length === 2 && Boolean(pair[1]))
     : [];
 
+  // Clearly longer growth duration for higher tiers (plus mild species variance)
+  const days = TIER_DAY_BASE[tier] + (idx % 4);
   builtPlants[id] = {
     id,
     n,
     e,
     tier,
-    days: [7, 9, 12, 14, 16, 18][tier],
+    days,
     water: base ? base.water : archInfo[0],
     mix: base ? { ...base.mix } : { co: 1, xuong: 1, chuoi: 2 },
-    tip: base ? `Giống đặc biệt, chăm như ${base.n.toLowerCase()}.` : archInfo[1],
+    tip: base ? `Giống đặc biệt, chăm tương tự ${base.n.toLowerCase()}.` : archInfo[1],
     variantOf: archetype,
     variantColor: colorSpec,
     variantSwaps: swaps,
@@ -274,140 +376,52 @@ export const QUIZ_QUESTIONS: Array<[string, string[], number]> = [
   ['Việc ủ phân hữu cơ trước khi bón có tác dụng gì?', ['Phân hoai mục, dễ hấp thụ và không nóng rễ', 'Làm đất chua và hôi hơn', 'Giết chết vi sinh vật có lợi'], 0],
 ];
 
-export const SHOP_ITEMS: ShopItem[] = [
+// Care Guide Books sold in Chợ quê!
+export const CARE_BOOKS: CareBookDef[] = [
   {
-    id: 'tk1',
-    category: 'tickets',
-    name: '1 Vé quay thẻ',
-    desc: 'Quay 1 lần trong Vòng quay thẻ cây.',
-    cost: { coin: 50 },
-    gain: { tk: 1 },
+    id: 'water_weather',
+    title: 'Cẩm nang Tưới nước & Thời tiết',
+    subtitle: 'Tập 1 · Khoa học độ ẩm',
+    price: 45,
+    desc: 'Mở khóa bảng nhu cầu nước của cả 100 loài cây và dự báo thời tiết 24 giờ tới ngay trong sách.',
   },
   {
-    id: 'tk5',
-    category: 'tickets',
-    name: '5 Vé quay thẻ',
-    desc: 'Gói tiết kiệm 15 xu cho người thích sưu tầm.',
-    cost: { coin: 235 },
-    gain: { tk: 5 },
+    id: 'npk_compost',
+    title: 'Bí kíp Phối & Ủ phân NPK',
+    subtitle: 'Tập 2 · Dinh dưỡng hữu cơ',
+    price: 65,
+    desc: 'Mở khóa tra cứu công thức NPK chuẩn cho toàn bộ 100 loài cây và mẹo ủ phân nhanh đạt hiệu quả cao.',
   },
   {
-    id: 'tk10',
-    category: 'tickets',
-    name: '10 Vé quay thẻ',
-    desc: 'Ưu đãi 50 xu — đủ quay 10 lần bảo hiểm Hiếm.',
-    cost: { coin: 450 },
-    gain: { tk: 10 },
-  },
-  {
-    id: 'water10',
-    category: 'care',
-    name: '10 Giọt nước mát',
-    desc: 'Bổ sung nguồn nước tưới sạch cho khu vườn.',
-    cost: { coin: 18 },
-    gain: { water: 10 },
-  },
-  {
-    id: 'water25',
-    category: 'care',
-    name: '25 Giọt nước suối',
-    desc: 'Đủ tưới cả vườn trong nhiều ngày nắng gắt.',
-    cost: { coin: 40 },
-    gain: { water: 25 },
-  },
-  {
-    id: 'universal',
-    category: 'care',
-    name: 'Phân vạn năng',
-    desc: 'Hợp hoàn hảo với mọi loài cây, giúp lớn vọt +1.5 ngày ngay!',
-    cost: { coin: 38 },
-    gain: { universal: 1 },
-  },
-  {
-    id: 'boost',
-    category: 'care',
-    name: 'Thuốc tăng tốc sinh trưởng',
-    desc: 'Dùng trực tiếp cho 1 cây để tiến thêm +2 ngày ngay lập tức.',
-    cost: { coin: 65 },
-    gain: { boost: 1 },
-  },
-  {
-    id: 'mat_pack',
-    category: 'materials',
-    name: 'Bộ nguyên liệu (mỗi loại 3)',
-    desc: 'Gồm 3 cỏ vụn (N), 3 bột xương (P), 3 vỏ chuối (K).',
-    cost: { coin: 22 },
-    gain: { co: 3, xuong: 3, chuoi: 3 },
-  },
-  {
-    id: 'co5',
-    category: 'materials',
-    name: '5 Cỏ vụn (N)',
-    desc: 'Giàu đạm, tốt cho rau ăn lá và cây thân vươn.',
-    cost: { coin: 14 },
-    gain: { co: 5 },
-  },
-  {
-    id: 'xuong5',
-    category: 'materials',
-    name: '5 Bột xương (P)',
-    desc: 'Giàu lân, giúp rễ chắc khỏe và kích ra hoa.',
-    cost: { coin: 14 },
-    gain: { xuong: 5 },
-  },
-  {
-    id: 'chuoi5',
-    category: 'materials',
-    name: '5 Vỏ chuối (K)',
-    desc: 'Giàu kali, giúp đậu quả to ngọt và màu đẹp.',
-    cost: { coin: 14 },
-    gain: { chuoi: 5 },
-  },
-  {
-    id: 'mat_to_tk',
-    category: 'exchange',
-    name: 'Đổi nguyên liệu lấy 1 Vé',
-    desc: 'Tận dụng nguyên liệu ủ phân dư để quay thẻ mới.',
-    cost: { co: 5, xuong: 5, chuoi: 5 },
-    gain: { tk: 1 },
-  },
-  {
-    id: 'tk_to_coin',
-    category: 'exchange',
-    name: 'Đổi 1 Vé lấy 65 xu',
-    desc: 'Cần xu gấp để mở ô đất hoặc mua nước? Đổi tại đây.',
-    cost: { tk: 1 },
-    gain: { coin: 65 },
-  },
-  {
-    id: 'ess_to_tk',
-    category: 'exchange',
-    name: 'Đổi 30 Tinh chất → 2 Vé',
-    desc: 'Tinh chất thu được khi tách thẻ dư hoặc hoàn thành đơn chợ.',
-    cost: { essence: 30 },
-    gain: { tk: 2 },
-  },
-  {
-    id: 'box_good_rare',
-    category: 'exchange',
-    name: 'Hộp hạt giống Hiếm',
-    desc: 'Mở ngay 1 thẻ cây từ cấp Tốt đến Sử thi (ưu tiên thẻ mới!).',
-    cost: { essence: 50 },
-    gain: {},
-    mysteryBox: 'good_rare',
-  },
-  {
-    id: 'box_epic_plus',
-    category: 'exchange',
-    name: 'Hộp hạt giống Huyền bí',
-    desc: 'Chắc chắn nhận 1 thẻ từ Sử thi đến Thần thoại!',
-    cost: { essence: 140 },
-    gain: {},
-    mysteryBox: 'epic_plus',
+    id: 'genetics_breed',
+    title: 'Sổ tay Di truyền & Lai tạo',
+    subtitle: 'Tập 3 · Học thuyết Mendel',
+    price: 95,
+    desc: 'Giải thích chuyên sâu 8 đặc tính gen trội/gen lặn và hé lộ gợi ý chi tiết của toàn bộ 30 công thức lai giống.',
   },
 ];
 
-// Special crossbreeding recipes in the Genetics Lab!
+export const SHOP_ITEMS: ShopItem[] = [
+  { id: 'tk1', category: 'tickets', name: '1 Vé quay thẻ', desc: 'Quay 1 lần trong Vòng quay thẻ cây.', cost: { coin: 50 }, gain: { tk: 1 } },
+  { id: 'tk5', category: 'tickets', name: '5 Vé quay thẻ', desc: 'Gói tiết kiệm 15 xu cho người thích sưu tầm.', cost: { coin: 235 }, gain: { tk: 5 } },
+  { id: 'tk10', category: 'tickets', name: '10 Vé quay thẻ', desc: 'Ưu đãi 50 xu — đủ quay 10 lần bảo hiểm Hiếm.', cost: { coin: 450 }, gain: { tk: 10 } },
+  { id: 'water10', category: 'care', name: '10 Giọt nước mát', desc: 'Bổ sung nguồn nước tưới sạch cho khu vườn.', cost: { coin: 18 }, gain: { water: 10 } },
+  { id: 'water25', category: 'care', name: '25 Giọt nước suối', desc: 'Đủ tưới cả vườn trong nhiều ngày nắng gắt.', cost: { coin: 40 }, gain: { water: 25 } },
+  { id: 'universal', category: 'care', name: 'Phân vạn năng', desc: 'Hợp hoàn hảo với mọi loài cây, giúp lớn vọt +1.5 ngày.', cost: { coin: 38 }, gain: { universal: 1 } },
+  { id: 'boost', category: 'care', name: 'Thuốc tăng tốc sinh trưởng', desc: 'Dùng trực tiếp cho 1 cây để tiến thêm +2 ngày ngay lập tức.', cost: { coin: 65 }, gain: { boost: 1 } },
+  { id: 'boost3', category: 'care', name: 'Bộ 3 Thuốc tăng tốc', desc: 'Rất hữu ích cho cây Sử thi, Huyền thoại và Thần thoại.', cost: { coin: 180 }, gain: { boost: 3 } },
+  { id: 'mat_pack', category: 'materials', name: 'Bộ nguyên liệu (mỗi loại 3)', desc: 'Gồm 3 cỏ vụn (N), 3 bột xương (P), 3 vỏ chuối (K).', cost: { coin: 22 }, gain: { co: 3, xuong: 3, chuoi: 3 } },
+  { id: 'co5', category: 'materials', name: '5 Cỏ vụn (N)', desc: 'Giàu đạm, tốt cho rau ăn lá và cây thân vươn.', cost: { coin: 14 }, gain: { co: 5 } },
+  { id: 'xuong5', category: 'materials', name: '5 Bột xương (P)', desc: 'Giàu lân, giúp rễ chắc khỏe và kích ra hoa.', cost: { coin: 14 }, gain: { xuong: 5 } },
+  { id: 'chuoi5', category: 'materials', name: '5 Vỏ chuối (K)', desc: 'Giàu kali, giúp đậu quả to ngọt và màu đẹp.', cost: { coin: 14 }, gain: { chuoi: 5 } },
+  { id: 'mat_to_tk', category: 'exchange', name: 'Đổi nguyên liệu lấy 1 Vé', desc: 'Tận dụng nguyên liệu ủ phân dư để quay thẻ mới.', cost: { co: 5, xuong: 5, chuoi: 5 }, gain: { tk: 1 } },
+  { id: 'tk_to_coin', category: 'exchange', name: 'Đổi 1 Vé lấy 65 xu', desc: 'Cần xu gấp để mua sách chăm cây hoặc mở ô đất.', cost: { tk: 1 }, gain: { coin: 65 } },
+  { id: 'ess_to_tk', category: 'exchange', name: 'Đổi 30 Tinh chất → 2 Vé', desc: 'Tinh chất thu được khi tách thẻ dư hoặc hoàn thành đơn chợ.', cost: { essence: 30 }, gain: { tk: 2 } },
+  { id: 'box_good_rare', category: 'exchange', name: 'Hộp hạt giống Hiếm', desc: 'Mở ngay 1 thẻ cây từ cấp Tốt đến Sử thi (ưu tiên thẻ mới!).', cost: { essence: 50 }, gain: {}, mysteryBox: 'good_rare' },
+  { id: 'box_epic_plus', category: 'exchange', name: 'Hộp hạt giống Huyền bí', desc: 'Chắc chắn nhận 1 thẻ từ Sử thi đến Thần thoại!', cost: { essence: 140 }, gain: {}, mysteryBox: 'epic_plus' },
+];
+
+// 30 Expanded Crossbreeding Recipes!
 export interface BreedRecipe {
   id: string;
   parentA: string;
@@ -419,17 +433,45 @@ export interface BreedRecipe {
 export const BREED_RECIPES: BreedRecipe[] = [
   { id: 'r_tiato', parentA: 'xalach', parentB: 'cachua', resultId: 'tiato', hint: 'Rau lá xanh + sắc đỏ cà chua' },
   { id: 'r_otvang', parentA: 'ot', parentB: 'huongduong', resultId: 'otvang', hint: 'Vị cay ớt + sắc vàng nắng' },
+  { id: 'r_rauden', parentA: 'raumuong', parentB: 'cuden', resultId: 'rauden', hint: 'Rau nước xanh + sắc đỏ tím củ dền' },
+  { id: 'r_suploxanh', parentA: 'bapcai', parentB: 'caingot', resultId: 'suploxanh', hint: 'Bắp cải + cải ngọt xanh đậm' },
   { id: 'r_cachuaden', parentA: 'cachua', parentB: 'catim', resultId: 'cachuaden', hint: 'Cà chua + sắc tím cà tím' },
+  { id: 'r_cachuavang', parentA: 'cachua', parentB: 'otvang', resultId: 'cachuavang', hint: 'Cà chua đỏ + gen vàng của ớt vàng' },
   { id: 'r_baptim', parentA: 'bap', parentB: 'catim', resultId: 'baptim', hint: 'Hạt bắp + gen sắc tố tím' },
-  { id: 'r_hongvang', parentA: 'hoahong', parentB: 'huongduong', resultId: 'hongvang', hint: 'Hoa hồng + ánh vàng hướng dương' },
+  { id: 'r_bixanh', parentA: 'bido', parentB: 'dualeo', resultId: 'bixanh', hint: 'Bí đỏ + dây leo dưa leo' },
+  { id: 'r_hanhtim', parentA: 'hanh', parentB: 'catim', resultId: 'hanhtim', hint: 'Hành lá + sắc tím cà tím' },
+  { id: 'r_hd_do', parentA: 'huongduong', parentB: 'hoahong', resultId: 'hd_do', hint: 'Hướng dương + sắc đỏ hoa hồng' },
+  { id: 'r_cucvantho', parentA: 'cuc', parentB: 'huongduong', resultId: 'cucvantho', hint: 'Cúc họa mi + vàng rực hướng dương' },
+  { id: 'r_hongvang', parentA: 'hoahong', parentB: 'cucvantho', resultId: 'hongvang', hint: 'Hoa hồng + sắc vàng vạn thọ' },
+  { id: 'r_hongphan', parentA: 'hoahong', parentB: 'dautay', resultId: 'hongphan', hint: 'Hoa hồng + sắc hồng dâu tây' },
   { id: 'r_dualuoi', parentA: 'duahau', parentB: 'bido', resultId: 'dualuoi', hint: 'Dưa hấu ngọt + vỏ vân bí đỏ' },
+  { id: 'r_sentrang', parentA: 'sen', parentB: 'tuliptrang', resultId: 'sentrang', hint: 'Sen hồng + sắc trắng tulip' },
+  { id: 'r_cuchong', parentA: 'cuc', parentB: 'hoadao', resultId: 'cuchong', hint: 'Cúc họa mi + cánh hồng hoa đào' },
+  { id: 'r_oihong', parentA: 'tao', parentB: 'dautay', resultId: 'oihong', hint: 'Táo giòn + ruột hồng dâu tây' },
   { id: 'r_tulipden', parentA: 'tulip', parentB: 'catim', resultId: 'tulipden', hint: 'Tulip thanh tao + gen đậm màu' },
+  { id: 'r_dautam', parentA: 'dautay', parentB: 'baptim', resultId: 'dautam', hint: 'Dâu tây + gen tím sẫm' },
+  { id: 'r_thanhlongvang', parentA: 'thanhlong', parentB: 'xoai', resultId: 'thanhlongvang', hint: 'Thanh long + sắc vàng xoài' },
   { id: 'r_hongxanh', parentA: 'hoahong', parentB: 'oaihuong', resultId: 'hongxanh', hint: 'Hoa hồng + sắc tím oải hương lạnh' },
+  { id: 'r_hongden', parentA: 'tulipden', parentB: 'hoahong', resultId: 'hongden', hint: 'Tulip đen + hoa hồng' },
   { id: 'r_senvang', parentA: 'sen', parentB: 'mai', resultId: 'senvang', hint: 'Sen hồng tinh khiết + vàng hoa mai' },
+  { id: 'r_senngoc', parentA: 'sen', parentB: 'hongxanh', resultId: 'senngoc', hint: 'Sen + gen xanh ngọc lam' },
+  { id: 'r_anhdaovang', parentA: 'anhdao', parentB: 'mai', resultId: 'anhdaovang', hint: 'Anh đào + hoa mai vàng' },
   { id: 'r_dautrang', parentA: 'dautay', parentB: 'cucaitrang', resultId: 'dautrang', hint: 'Dâu tây mọng + gen bạch tạng trắng' },
   { id: 'r_lienhoa', parentA: 'senvang', parentB: 'ot', resultId: 'lienhoa', hint: 'Sen vàng linh thiêng + ngọn lửa ớt' },
+  { id: 'r_lienhoabang', parentA: 'senngoc', parentB: 'dautrang', resultId: 'lienhoabang', hint: 'Sen ngọc bích + băng tuyết dâu trắng' },
   { id: 'r_phale', parentA: 'huongduong', parentB: 'hongxanh', resultId: 'phale', hint: 'Hướng dương + gen xanh lam huyền thoại' },
-  { id: 'r_tiendao', parentA: 'hoadao', parentB: 'anhdao', resultId: 'tiendao', hint: 'Hoa đào + anh đào nở rộ' },
+  { id: 'r_nguyetque', parentA: 'anhdao', parentB: 'hongden', resultId: 'nguyetque', hint: 'Anh đào tiên + bóng đêm hoa hồng đen' },
+];
+
+export const WEEKLY_QUESTS: WeeklyQuestDef[] = [
+  { id: 'harvest', title: 'Thu hoạch 10 cây chín', target: 10, reward: { tk: 2, coin: 80, essence: 25 } },
+  { id: 'water', title: 'Tưới nước 20 lần', target: 20, reward: { water: 15, coin: 45, universal: 1 } },
+  { id: 'roll', title: 'Quay 15 thẻ hạt giống', target: 15, reward: { tk: 3, essence: 35 } },
+  { id: 'sell', title: 'Bán 12 nông sản ở Chợ', target: 12, reward: { coin: 120, boost: 1 } },
+  { id: 'breed', title: 'Thực hiện 3 lần lai giống', target: 3, reward: { tk: 2, essence: 40, universal: 1 } },
+  { id: 'mix', title: 'Ủ 4 mẻ phân NPK', target: 4, reward: { co: 5, xuong: 5, chuoi: 5, boost: 1 } },
+  { id: 'upgrade', title: 'Nâng 3 cấp gen di truyền', target: 3, reward: { tk: 2, essence: 30 } },
+  { id: 'orders', title: 'Giao 5 đơn hàng thương lái', target: 5, reward: { tk: 3, coin: 150, water: 10 } },
 ];
 
 export const NPC_NAMES = [

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Award,
   BookOpen,
   ClipboardCheck,
   Dna,
@@ -11,6 +12,7 @@ import {
   Store,
   ShoppingBasket,
 } from 'lucide-react';
+import { ACHIEVEMENTS, getAchievementTarget } from '../game/achievements';
 import { PLANT_IDS, PLANTS, WEATHER_INFO } from '../game/data';
 import { getFeaturedPlantId, getSkyMode, getWeatherAt } from '../game/engine';
 import type { GameState, ViewKey } from '../game/types';
@@ -38,6 +40,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const invCount = Object.values(state.inv).reduce((a, b) => a + b, 0);
   const readyBags = state.bags.filter((b) => b.ready <= state.t).length;
   const spareCards = Object.values(state.dup).reduce((a, b) => a + b, 0);
+  const booksOwned = Object.values(state.books).filter(Boolean).length;
+  const readyAch = ACHIEVEMENTS.filter(
+    (a) => a.metric(state) >= getAchievementTarget(a, state.achClaimed[a.id] || 0)
+  ).length;
 
   const canCheckin = state.lastCheckinDay !== state.day;
 
@@ -52,23 +58,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'garden',
       title: 'Khu vườn',
-      desc: 'Gieo hạt, tưới nước và thu hoạch nông sản.',
+      desc: 'Gieo hạt, tưới nước, treo máy AFK và thu hoạch.',
       icon: <Sprout className="w-5 h-5" />,
       accent: 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/12',
-      hint: ripeCount > 0 ? `${ripeCount} chín` : thirstyCount > 0 ? `${thirstyCount} khát` : `${activePlots.length}/${state.plots.length} chậu`,
+      hint: state.afk.enabled ? 'Đang AFK' : ripeCount > 0 ? `${ripeCount} chín` : thirstyCount > 0 ? `${thirstyCount} khát` : `${activePlots.length}/${state.plots.length} chậu`,
     },
     {
       view: 'gacha',
       title: 'Quay thẻ',
-      desc: 'Sưu tầm 50 loài cây qua 6 cấp độ hiếm.',
+      desc: 'Sưu tầm 100 loài cây qua 6 cấp độ hiếm.',
       icon: <Sparkles className="w-5 h-5" />,
       accent: 'text-amber-700 dark:text-amber-400 bg-amber-500/12',
       hint: `${state.tk} vé`,
     },
     {
       view: 'book',
-      title: 'Sổ cây & Gen',
-      desc: 'Dùng thẻ trùng nâng gen trội và gen lặn.',
+      title: 'Sổ cây & 8 Gen',
+      desc: 'Dùng thẻ trùng nâng 4 gen trội và 4 gen lặn.',
       icon: <BookOpen className="w-5 h-5" />,
       accent: 'text-sky-700 dark:text-sky-400 bg-sky-500/12',
       hint: spareCards > 0 ? `${spareCards} thẻ dư` : `${ownedCount}/${PLANT_IDS.length}`,
@@ -76,15 +82,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'gene',
       title: 'Phòng lai giống',
-      desc: 'Kết hợp hai loài để mở khóa giống mới.',
+      desc: 'Kết hợp hai loài mở khóa 30 công thức ẩn.',
       icon: <Dna className="w-5 h-5" />,
       accent: 'text-purple-700 dark:text-purple-400 bg-purple-500/12',
-      hint: `${state.discoveredRecipes.length} công thức`,
+      hint: `${state.discoveredRecipes.length}/30 ct`,
     },
     {
       view: 'market',
       title: 'Chợ quê',
-      desc: 'Bán nông sản, giao đơn làng lấy xu và vé.',
+      desc: 'Bán nông sản, giao đơn làng và mua sách chăm cây.',
       icon: <ShoppingBasket className="w-5 h-5" />,
       accent: 'text-orange-700 dark:text-orange-400 bg-orange-500/12',
       hint: invCount > 0 ? `${invCount} món` : 'Đơn hàng mới',
@@ -92,10 +98,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       view: 'shop',
       title: 'Cửa hàng',
-      desc: 'Trao đổi vé quay, phân vạn năng và vật phẩm.',
+      desc: 'Trao đổi vé quay, phân vạn năng và hộp hạt giống.',
       icon: <Store className="w-5 h-5" />,
       accent: 'text-rose-700 dark:text-rose-400 bg-rose-500/12',
       hint: `${state.coin} xu`,
+    },
+    {
+      view: 'task',
+      title: 'Nhiệm vụ & Thành tựu',
+      desc: 'Nhiệm vụ ngày, tuần và 50 thành tựu nâng bậc.',
+      icon: <ClipboardCheck className="w-5 h-5" />,
+      accent: 'text-lime-700 dark:text-lime-400 bg-lime-500/12',
+      hint: readyAch > 0 ? `${readyAch} mới` : '50 mục',
+    },
+    {
+      view: 'guide',
+      title: 'Sách chăm cây',
+      desc: 'Cẩm nang tưới nước, NPK và lai tạo 100 loài.',
+      icon: <Award className="w-5 h-5" />,
+      accent: 'text-amber-800 dark:text-amber-300 bg-amber-500/15',
+      hint: `${booksOwned}/3 cuốn`,
     },
     {
       view: 'mix',
@@ -106,29 +128,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
       hint: readyBags > 0 ? `${readyBags} sẵn sàng` : `${state.bags.length} đang ủ`,
     },
     {
-      view: 'task',
-      title: 'Nhiệm vụ ngày',
-      desc: 'Đố vui, bắt sâu, nhổ cỏ và múc nước.',
-      icon: <ClipboardCheck className="w-5 h-5" />,
-      accent: 'text-lime-700 dark:text-lime-400 bg-lime-500/12',
-    },
-    {
       view: 'puzzle',
-      title: 'Giải đố',
-      desc: 'Lật thẻ, đoán cây và ghép công thức phân.',
+      title: 'Giải đố & Mẹo',
+      desc: 'Lật thẻ, đoán bóng cây và ghép công thức NPK.',
       icon: <Puzzle className="w-5 h-5" />,
       accent: 'text-indigo-700 dark:text-indigo-400 bg-indigo-500/12',
     },
     {
       view: 'help',
       title: 'Hướng dẫn',
-      desc: 'Cách chăm cây, thời tiết và chế độ thử nhanh.',
+      desc: 'Chế độ thử nhanh, giao diện sáng/tối & âm thanh.',
       icon: <HelpCircle className="w-5 h-5" />,
       accent: 'text-stone-700 dark:text-stone-300 bg-stone-500/12',
     },
   ];
 
-  // Pick 3 showcase plants: active ripe plants first, otherwise classic lush trio
   const showcaseIds =
     activePlots.length >= 3
       ? activePlots.slice(0, 3).map((p) => p!.id)
@@ -136,7 +150,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Hero Banner */}
       <section className="rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] p-3 sm:p-4 shadow-[0_6px_0_var(--wood-dark)]">
         <div className="grid gap-5 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-7 flex flex-col">
@@ -161,7 +174,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span>{sky === 'night' && weather === 'nang' ? 'Đêm quang' : wInfo.name}</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--ink)] leading-[1.15]">
-                Khu vườn 50 loài cây &amp; Di truyền học
+                Khu vườn 100 loài cây &amp; Di truyền học
               </h1>
               <p className="text-sm text-[var(--mut)] leading-relaxed">
                 {sky === 'night' && weather === 'nang'
@@ -172,7 +185,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              {/* Unboxed clean summary metrics */}
               <div className="grid grid-cols-3 gap-3 pt-3 border-t border-[var(--line)] tabular-nums">
                 <div>
                   <div className="text-xl font-bold font-display text-[var(--ink)]">
@@ -184,13 +196,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="text-xl font-bold font-display text-[var(--ink)]">
                     {activePlots.length}/{state.plots.length}
                   </div>
-                  <div className="text-xs text-[var(--mut)]">Chậu đang trồng</div>
+                  <div className="text-xs text-[var(--mut)]">Chậu trồng</div>
                 </div>
                 <div>
                   <div className="text-xl font-bold font-display text-[var(--ink)]">
-                    {state.totalPulls}
+                    {Object.values(state.achClaimed).reduce((a, b) => a + b, 0)}
                   </div>
-                  <div className="text-xs text-[var(--mut)]">Lượt quay</div>
+                  <div className="text-xs text-[var(--mut)]">Bậc thành tựu</div>
                 </div>
               </div>
 
@@ -222,16 +234,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* Main Navigation Grid */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-xl font-bold text-[var(--ink)]">Hoạt động trong vườn</h2>
           <span className="text-xs text-[var(--mut)]">
-            {state.fast ? 'Chế độ thử nhanh: 1 phút = 1 ngày' : 'Cập nhật theo thời gian thực'}
+            {state.afk.enabled
+              ? 'Treo máy (AFK) đang chạy'
+              : state.fast
+                ? 'Chế độ thử nhanh: 1 phút = 1 ngày'
+                : 'Cập nhật theo thời gian thực'}
           </span>
         </div>
 
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           {menuCards.map((item) => (
             <button
               key={item.view}

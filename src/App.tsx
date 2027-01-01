@@ -5,6 +5,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import {
   BookOpen,
   Cloud,
   CloudRain,
@@ -16,8 +22,11 @@ import {
   Sprout,
   Store,
   Sun,
+  User,
 } from 'lucide-react';
+import { AccountModal } from './components/AccountModal';
 import { BookView } from './components/BookView';
+import { CareGuideView } from './components/CareGuideView';
 import { GachaView } from './components/GachaView';
 import { GardenView, PlantCareView, SeedPickerView } from './components/GardenView';
 import { GeneLabView } from './components/GeneLabView';
@@ -37,7 +46,10 @@ import { MixView } from './components/MixView';
 import { PuzzlesView } from './components/PuzzlesView';
 import { ShopView } from './components/ShopView';
 import { TasksView } from './components/TasksView';
+import { auth, googleProvider, testFirestoreConnection } from './firebase';
+import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
+import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
 import {
   MATERIAL_KEYS,
   MAX_PLOTS,
@@ -49,16 +61,21 @@ import {
 } from './game/data';
 import {
   addResource,
-  advanceTick,
+  advanceTickWithReport,
   createInitialState,
+  getBonusTicketChance,
   getDailyHotCrops,
   getExtraYieldChance,
+  getFertilizerBonusMult,
+  getGoldenHarvestChance,
+  getMoistureEfficiency,
   getSellPrice,
   getSkyMode,
   getTraitLevels,
   getUpgradeCost,
   getWeatherAt,
   hasEnoughCost,
+  hydrateState,
   loadState,
   localGameHour,
   openMysteryBox,
@@ -67,16 +84,30 @@ import {
   saveState,
 } from './game/engine';
 import type {
+  AchievementDef,
+  AfkState,
+  AfkSummary,
+  CareBookDef,
   GameState,
   MaterialKey,
   PullResult,
   ResourceKey,
   ShopItem,
+  TraitLevels,
   ViewKey,
+  WeeklyQuestDef,
 } from './game/types';
 
 export default function App() {
-  const [state, setState] = useState<GameState>(() => advanceTick(loadState()));
+  const initialBootRef = useRef<{ state: GameState; afkSummary?: AfkSummary } | null>(null);
+  if (!initialBootRef.current) {
+    initialBootRef.current = advanceTickWithReport(loadState());
+  }
+
+  const [state, setState] = useState<GameState>(initialBootRef.current.state);
+  const [afkReport, setAfkReport] = useState<AfkSummary | undefined>(
+    initialBootRef.current.afkSummary
+  );
   const [view, setView] = useState<ViewKey>('home');
   const [selectedPlot, setSelectedPlot] = useState(0);
   const [toast, setToast] = useState<string>('');
@@ -89,15 +120,35 @@ export default function App() {
     bonusTraitUp?: number;
   } | null>(null);
 
+  // Firebase Account & Cloud Sync state
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState('Chưa đồng bộ');
+  const [dirtyRev, setDirtyRev] = useState(0);
+
   const toastTimer = useRef<number | null>(null);
+  const cloudLoadedUid = useRef<string | null>(null);
+  const latestStateRef = useRef<GameState>(state);
+  latestStateRef.current = state;
+
+  const markDirty = useCallback(() => {
+    setDirtyRev((r) => r + 1);
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 4200);
+    toastTimer.current = window.setTimeout(() => setToast(''), 4400);
   }, []);
 
-  // Persist state on change
+  // One-time Firestore connection health check
+  useEffect(() => {
+    testFirestoreConnection();
+  }, []);
+
+  // Persist local state on change
   useEffect(() => {
     saveState(state);
   }, [state]);
@@ -112,11 +163,82 @@ export default function App() {
     }
   }, [state.theme]);
 
+  // Show AFK summary toast when returning
+  useEffect(() => {
+    const rep = initialBootRef.current?.afkSummary;
+    if (rep && (rep.autoWatered > 0 || rep.autoHarvested > 0)) {
+      notify(
+        `Chào mừng trở lại! Treo máy ${rep.hoursElapsed.toFixed(1)}h: tự tưới ${rep.autoWatered} lần, thu hoạch ${rep.autoHarvested} chậu (+${rep.ticketsEarned} vé).`
+      );
+    }
+  }, [notify]);
+
+  // Auth listener & initial cloud hydration
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        cloudLoadedUid.current = null;
+        setSyncStatus('Chưa đăng nhập');
+        return;
+      }
+      if (cloudLoadedUid.current === nextUser.uid) return;
+      cloudLoadedUid.current = nextUser.uid;
+      setSyncStatus('Đang kết nối dữ liệu...');
+      try {
+        await syncUserProfile(nextUser);
+        const cloudRaw = await loadCloudSave(nextUser.uid);
+        if (cloudRaw) {
+          const { state: synced, afkSummary } = advanceTickWithReport(hydrateState(cloudRaw));
+          setState(synced);
+          if (afkSummary) setAfkReport(afkSummary);
+          setSyncStatus('Đã tải dữ liệu từ đám mây');
+          notify('Đã đồng bộ khu vườn từ tài khoản Google của bạn.');
+        } else {
+          await saveCloudSave(nextUser.uid, latestStateRef.current);
+          setSyncStatus('Đã tạo bản lưu đám mây mới');
+          notify('Đã liên kết tài khoản và lưu khu vườn hiện tại lên đám mây.');
+        }
+      } catch {
+        setSyncStatus('Không thể đồng bộ lúc này');
+        notify('Không thể đồng bộ đám mây. Dữ liệu vẫn được lưu an toàn trên máy.');
+      }
+    });
+    return () => unsub();
+  }, [notify]);
+
+  // Debounced cloud auto-save strictly on user actions (not idle ticks)
+  useEffect(() => {
+    if (!authReady || !user || dirtyRev === 0) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        setSyncStatus('Đang lưu đám mây...');
+        await saveCloudSave(user.uid, latestStateRef.current);
+        setSyncStatus(`Đã lưu lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+      } catch {
+        setSyncStatus('Lỗi lưu đám mây (đã lưu trên máy)');
+      }
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [authReady, user, dirtyRev]);
+
   // Real-time and fast simulation tick
   useEffect(() => {
     const intervalMs = state.fast ? 2000 : 25000;
     const id = window.setInterval(() => {
-      setState((prev) => advanceTick(prev));
+      setState((prev) => {
+        const { state: next, afkSummary } = advanceTickWithReport(prev);
+        if (afkSummary && (afkSummary.autoWatered > 0 || afkSummary.autoHarvested > 0)) {
+          setAfkReport((old) => ({
+            hoursElapsed: (old?.hoursElapsed || 0) + afkSummary.hoursElapsed,
+            autoWatered: (old?.autoWatered || 0) + afkSummary.autoWatered,
+            autoHarvested: (old?.autoHarvested || 0) + afkSummary.autoHarvested,
+            ticketsEarned: (old?.ticketsEarned || 0) + afkSummary.ticketsEarned,
+          }));
+        }
+        return next;
+      });
     }, intervalMs);
     return () => window.clearInterval(id);
   }, [state.fast]);
@@ -133,7 +255,71 @@ export default function App() {
     [state.sound]
   );
 
-  // --- Daily & Task Actions ---
+  // --- Account Actions ---
+  const handleSignIn = async () => {
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch {
+      notify('Đăng nhập Google đã bị hủy hoặc gặp lỗi.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await signOut(auth);
+      setAccountOpen(false);
+      notify('Đã đăng xuất tài khoản. Dữ liệu vẫn được giữ trên máy.');
+    } catch {
+      notify('Không thể đăng xuất lúc này.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleUploadCloud = async () => {
+    if (!user) return;
+    setAuthBusy(true);
+    setSyncStatus('Đang tải lên đám mây...');
+    try {
+      await saveCloudSave(user.uid, latestStateRef.current);
+      setSyncStatus(`Đã tải lên lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+      notify('Đã sao lưu khu vườn lên đám mây.');
+    } catch {
+      setSyncStatus('Tải lên thất bại');
+      notify('Không thể sao lưu lên đám mây lúc này.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleDownloadCloud = async () => {
+    if (!user) return;
+    setAuthBusy(true);
+    setSyncStatus('Đang tải từ đám mây...');
+    try {
+      const cloudRaw = await loadCloudSave(user.uid);
+      if (!cloudRaw) {
+        setSyncStatus('Chưa có bản lưu trên đám mây');
+        notify('Chưa tìm thấy bản lưu nào trên đám mây.');
+      } else {
+        const { state: synced } = advanceTickWithReport(hydrateState(cloudRaw));
+        setState(synced);
+        setSyncStatus(`Đã khôi phục lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+        notify('Đã tải bản lưu khu vườn mới nhất từ đám mây.');
+      }
+    } catch {
+      setSyncStatus('Tải xuống thất bại');
+      notify('Không thể tải dữ liệu từ đám mây lúc này.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // --- Daily, Weekly & Achievement Actions ---
   const handleClaimCheckin = () => {
     setState((prev) => {
       if (prev.lastCheckinDay === prev.day) return prev;
@@ -142,6 +328,7 @@ export default function App() {
       const coinGain = 20 + Math.min(streak, 7) * 5;
       sfx('coin');
       notify(`Điểm danh ngày ${streak}: nhận ${bonusTk} vé quay, ${coinGain} xu và 4 giọt nước.`);
+      markDirty();
       return {
         ...prev,
         streak,
@@ -150,6 +337,12 @@ export default function App() {
         coin: prev.coin + coinGain,
         water: prev.water + 4,
         done: { ...prev.done, checkin: true },
+        stats: {
+          ...prev.stats,
+          totalCheckins: prev.stats.totalCheckins + 1,
+          totalCoinEarned: prev.stats.totalCoinEarned + coinGain,
+          maxStreak: Math.max(prev.stats.maxStreak, streak),
+        },
       };
     });
   };
@@ -157,6 +350,7 @@ export default function App() {
   const handleAnswerQuiz = (correct: boolean) => {
     setState((prev) => {
       if (prev.done.quiz) return prev;
+      markDirty();
       if (correct) {
         sfx('match');
         notify('Chính xác! Nhận 4 giọt nước và 15 xu.');
@@ -165,6 +359,11 @@ export default function App() {
           water: prev.water + 4,
           coin: prev.coin + 15,
           done: { ...prev.done, quiz: true },
+          stats: {
+            ...prev.stats,
+            totalQuizRight: prev.stats.totalQuizRight + 1,
+            totalCoinEarned: prev.stats.totalCoinEarned + 15,
+          },
         };
       }
       sfx('wrong');
@@ -178,11 +377,17 @@ export default function App() {
       if (prev.done.bug) return prev;
       sfx('match');
       notify('Đã bắt sạch sâu lá! Nhận 2 bột xương, 2 vỏ chuối và 10 xu.');
+      markDirty();
       return {
         ...prev,
         coin: prev.coin + 10,
         m: { ...prev.m, xuong: prev.m.xuong + 2, chuoi: prev.m.chuoi + 2 },
         done: { ...prev.done, bug: true },
+        stats: {
+          ...prev.stats,
+          totalBugTasks: prev.stats.totalBugTasks + 1,
+          totalCoinEarned: prev.stats.totalCoinEarned + 10,
+        },
       };
     });
   };
@@ -192,11 +397,17 @@ export default function App() {
       if (prev.done.weed) return prev;
       sfx('match');
       notify('Đã nhổ sạch cỏ dại! Nhận 4 cỏ vụn và 10 xu.');
+      markDirty();
       return {
         ...prev,
         coin: prev.coin + 10,
         m: { ...prev.m, co: prev.m.co + 4 },
         done: { ...prev.done, weed: true },
+        stats: {
+          ...prev.stats,
+          totalWeedTasks: prev.stats.totalWeedTasks + 1,
+          totalCoinEarned: prev.stats.totalCoinEarned + 10,
+        },
       };
     });
   };
@@ -206,10 +417,15 @@ export default function App() {
       if (prev.done.well) return prev;
       sfx('water');
       notify('Múc đầy thùng nước giếng! Nhận 6 giọt nước.');
+      markDirty();
       return {
         ...prev,
         water: prev.water + 6,
         done: { ...prev.done, well: true },
+        stats: {
+          ...prev.stats,
+          totalWellTasks: prev.stats.totalWellTasks + 1,
+        },
       };
     });
   };
@@ -220,37 +436,48 @@ export default function App() {
       if (key === 'harvest' && (d.harvestCount || 0) >= 1 && !d.claimedHarvest) {
         sfx('coin');
         notify('Nhận thưởng thu hoạch: 3 nước, 25 xu và 1 cỏ vụn.');
+        markDirty();
         return {
           ...prev,
           water: prev.water + 3,
           coin: prev.coin + 25,
           m: { ...prev.m, co: prev.m.co + 1 },
           done: { ...d, claimedHarvest: true },
+          stats: { ...prev.stats, totalCoinEarned: prev.stats.totalCoinEarned + 25 },
         };
       }
       if (key === 'roll' && (d.rollCount || 0) >= 1 && !d.claimedRoll) {
         sfx('coin');
         notify('Nhận thưởng quay thẻ: 20 xu và 8 tinh chất.');
+        markDirty();
         return {
           ...prev,
           coin: prev.coin + 20,
           essence: prev.essence + 8,
           done: { ...d, claimedRoll: true },
+          stats: {
+            ...prev.stats,
+            totalCoinEarned: prev.stats.totalCoinEarned + 20,
+            totalEssenceEarned: prev.stats.totalEssenceEarned + 8,
+          },
         };
       }
       if (key === 'sell' && (d.sellCount || 0) >= 1 && !d.claimedSell) {
         sfx('coin');
         notify('Nhận thưởng bán hàng: 1 vé quay và 15 xu.');
+        markDirty();
         return {
           ...prev,
           tk: prev.tk + 1,
           coin: prev.coin + 15,
           done: { ...d, claimedSell: true },
+          stats: { ...prev.stats, totalCoinEarned: prev.stats.totalCoinEarned + 15 },
         };
       }
       if (key === 'mix' && (d.mixCount || 0) >= 1 && !d.claimedMix) {
         sfx('coin');
         notify('Nhận thưởng ủ phân: 2 bột xương, 2 vỏ chuối và 3 nước.');
+        markDirty();
         return {
           ...prev,
           water: prev.water + 3,
@@ -262,7 +489,69 @@ export default function App() {
     });
   };
 
-  // --- Garden Actions ---
+  const handleClaimWeekly = (quest: WeeklyQuestDef) => {
+    setState((prev) => {
+      if (prev.weekly.claimed?.[quest.id]) return prev;
+      const val = Number(prev.weekly[quest.id]) || 0;
+      if (val < quest.target) return prev;
+      let next: GameState = {
+        ...prev,
+        weekly: {
+          ...prev.weekly,
+          claimed: { ...(prev.weekly.claimed || {}), [quest.id]: true },
+        },
+      };
+      Object.entries(quest.reward).forEach(([k, amount]) => {
+        next = addResource(next, k as ResourceKey, amount || 0);
+      });
+      sfx('harvest');
+      notify(`Hoàn thành nhiệm vụ tuần: ${quest.title}!`);
+      markDirty();
+      return next;
+    });
+  };
+
+  const handleClaimAchievement = (ach: AchievementDef, tierDone: number) => {
+    setState((prev) => {
+      const currentDone = prev.achClaimed[ach.id] || 0;
+      if (currentDone !== tierDone) return prev;
+      const target = getAchievementTarget(ach, tierDone);
+      if (ach.metric(prev) < target) return prev;
+      const rewards = getAchievementReward(ach, tierDone);
+      let next: GameState = {
+        ...prev,
+        achClaimed: { ...prev.achClaimed, [ach.id]: tierDone + 1 },
+      };
+      Object.entries(rewards).forEach(([k, amount]) => {
+        next = addResource(next, k as ResourceKey, amount || 0);
+      });
+      sfx('pullRare');
+      notify(`Thành tựu "${ach.title}" cấp ${tierDone + 1} hoàn tất! Độ khó đã tăng lên mốc mới.`);
+      markDirty();
+      return next;
+    });
+  };
+
+  // --- Garden & AFK Actions ---
+  const handleUpdateAfk = (patch: Partial<AfkState>) => {
+    setState((prev) => {
+      const nextAfk: AfkState = {
+        ...prev.afk,
+        ...patch,
+        startedAt:
+          patch.enabled === true && !prev.afk.enabled ? Date.now() : prev.afk.startedAt,
+      };
+      markDirty();
+      return { ...prev, afk: nextAfk };
+    });
+    if (patch.enabled === true) {
+      notify('Đã bật chế độ treo máy AFK.');
+      setAfkReport(undefined);
+    } else if (patch.enabled === false) {
+      notify('Đã tắt chế độ treo máy AFK.');
+    }
+  };
+
   const handleSow = (plantId: string) => {
     setState((prev) => {
       const plots = [...prev.plots];
@@ -275,6 +564,7 @@ export default function App() {
       };
       sfx('click');
       notify(`Đã gieo ${PLANTS[plantId].n} vào ô #${selectedPlot + 1}.`);
+      markDirty();
       return { ...prev, plots };
     });
     setView('plant');
@@ -300,6 +590,7 @@ export default function App() {
     });
     sfx('click');
     notify(`Đã gieo ${PLANTS[plantId].n} vào ô #${emptyIdx + 1}.`);
+    markDirty();
     navigate('plant');
   };
 
@@ -307,13 +598,21 @@ export default function App() {
     setState((prev) => {
       const p = prev.plots[selectedPlot];
       if (!p || prev.water <= 0 || p.health <= 0 || p.growth >= PLANTS[p.id].days) return prev;
+      const moistGain = Math.round(30 * getMoistureEfficiency(prev, p.id));
       const plots = prev.plots.map((item, idx) =>
         idx === selectedPlot && item
-          ? { ...item, moist: Math.min(100, item.moist + 30) }
+          ? { ...item, moist: Math.min(100, item.moist + moistGain) }
           : item
       );
       sfx('water');
-      return { ...prev, water: prev.water - 1, plots };
+      markDirty();
+      return {
+        ...prev,
+        water: prev.water - 1,
+        plots,
+        weekly: { ...prev.weekly, water: (prev.weekly.water || 0) + 1 },
+        stats: { ...prev.stats, totalWater: prev.stats.totalWater + 1 },
+      };
     });
   };
 
@@ -327,12 +626,20 @@ export default function App() {
         }
         water--;
         wateredCount++;
-        return { ...p, moist: Math.min(100, p.moist + 30) };
+        const moistGain = Math.round(30 * getMoistureEfficiency(prev, p.id));
+        return { ...p, moist: Math.min(100, p.moist + moistGain) };
       });
       if (wateredCount === 0) return prev;
       sfx('water');
       notify(`Đã tưới ${wateredCount} chậu cây.`);
-      return { ...prev, water, plots };
+      markDirty();
+      return {
+        ...prev,
+        water,
+        plots,
+        weekly: { ...prev.weekly, water: (prev.weekly.water || 0) + wateredCount },
+        stats: { ...prev.stats, totalWater: prev.stats.totalWater + wateredCount },
+      };
     });
   };
 
@@ -343,9 +650,12 @@ export default function App() {
     let qty = p.health > 3 ? 2 : 1;
     if (Math.random() * 100 < extraChance) qty += 1;
 
-    const resistLv = getTraitLevels(prev, p.id)[3];
-    const bonusTicket = Math.random() * 100 < resistLv * 8 ? 1 : 0;
+    const bonusTicket = Math.random() * 100 < getBonusTicketChance(prev, p.id) ? 1 : 0;
     const totalTk = 1 + bonusTicket;
+
+    const isGolden = Math.random() * 100 < getGoldenHarvestChance(prev, p.id);
+    const goldCoin = isGolden ? Math.round(TIERS[PLANTS[p.id].tier].basePrice * 0.6) : 0;
+    const goldEss = isGolden ? 6 + PLANTS[p.id].tier * 3 : 0;
 
     const plots = [...prev.plots];
     plots[idx] = null;
@@ -354,11 +664,21 @@ export default function App() {
       ...prev,
       plots,
       tk: prev.tk + totalTk,
+      coin: prev.coin + goldCoin,
+      essence: prev.essence + goldEss,
       got: { ...prev.got, [p.id]: (prev.got[p.id] || 0) + qty },
       inv: { ...prev.inv, [p.id]: (prev.inv[p.id] || 0) + qty },
       done: { ...prev.done, harvestCount: (prev.done.harvestCount || 0) + 1 },
+      weekly: { ...prev.weekly, harvest: (prev.weekly.harvest || 0) + 1 },
+      stats: {
+        ...prev.stats,
+        totalHarvest: prev.stats.totalHarvest + 1,
+        totalCoinEarned: prev.stats.totalCoinEarned + goldCoin,
+        totalEssenceEarned: prev.stats.totalEssenceEarned + goldEss,
+      },
     };
-    const msg = `Thu hoạch ${qty} ${PLANTS[p.id].n}, tặng ${totalTk} vé quay.`;
+    const goldMsg = isGolden ? ` Thu hoạch vàng (+${goldCoin} xu, +${goldEss} tinh chất)!` : '';
+    const msg = `Thu hoạch ${qty} ${PLANTS[p.id].n}, tặng ${totalTk} vé quay.${goldMsg}`;
     return { next, msg };
   };
 
@@ -368,6 +688,7 @@ export default function App() {
       if (msg) {
         sfx('harvest');
         notify(msg);
+        markDirty();
         setView('garden');
       }
       return next;
@@ -388,6 +709,7 @@ export default function App() {
       if (totalPlants === 0) return prev;
       sfx('harvest');
       notify(`Đã thu hoạch ${totalPlants} chậu cây. Mang ra Chợ quê bán nhé!`);
+      markDirty();
       return cur;
     });
   };
@@ -398,6 +720,7 @@ export default function App() {
       plots[selectedPlot] = null;
       sfx('click');
       notify('Đã dọn sạch chậu đất.');
+      markDirty();
       return { ...prev, plots };
     });
     setView('garden');
@@ -412,14 +735,15 @@ export default function App() {
       if (bag.ready > prev.t || prev.t - p.fed < 24) return prev;
       const isPerfect = MATERIAL_KEYS.every((k) => bag.r[k] === PLANTS[p.id].mix[k]);
       const bags = prev.bags.filter((b) => b.id !== bagId);
-      const boostDays = isPerfect ? 1.1 : 0.4;
+      const fertMult = getFertilizerBonusMult(prev, p.id);
+      const boostDays = Number(((isPerfect ? 1.2 : 0.45) * fertMult).toFixed(2));
       const plots = prev.plots.map((item, idx) =>
         idx === selectedPlot && item
           ? {
               ...item,
               fed: prev.t,
               growth: Math.min(PLANTS[item.id].days, item.growth + boostDays),
-              health: Math.min(5, item.health + (isPerfect ? 0.8 : 0.2)),
+              health: Math.min(5, item.health + (isPerfect ? 0.9 : 0.25)),
             }
           : item
       );
@@ -427,9 +751,18 @@ export default function App() {
       notify(
         isPerfect
           ? `Đúng công thức NPK! ${PLANTS[p.id].n} lớn vọt +${boostDays} ngày.`
-          : 'Phân chưa hợp lắm, cây chỉ tăng nhẹ +0.4 ngày.'
+          : `Phân chưa hợp lắm, cây chỉ tăng nhẹ +${boostDays} ngày.`
       );
-      return { ...prev, bags, plots };
+      markDirty();
+      return {
+        ...prev,
+        bags,
+        plots,
+        stats: {
+          ...prev.stats,
+          totalPerfectFeed: prev.stats.totalPerfectFeed + (isPerfect ? 1 : 0),
+        },
+      };
     });
   };
 
@@ -437,19 +770,26 @@ export default function App() {
     setState((prev) => {
       const p = prev.plots[selectedPlot];
       if (!p || prev.universal <= 0 || prev.t - p.fed < 24) return prev;
+      const boostDays = Number((1.6 * getFertilizerBonusMult(prev, p.id)).toFixed(2));
       const plots = prev.plots.map((item, idx) =>
         idx === selectedPlot && item
           ? {
               ...item,
               fed: prev.t,
-              growth: Math.min(PLANTS[item.id].days, item.growth + 1.5),
+              growth: Math.min(PLANTS[item.id].days, item.growth + boostDays),
               health: Math.min(5, item.health + 1),
             }
           : item
       );
       sfx('upgrade');
-      notify(`Bón phân vạn năng! ${PLANTS[p.id].n} lớn nhanh +1.5 ngày.`);
-      return { ...prev, universal: prev.universal - 1, plots };
+      notify(`Bón phân vạn năng! ${PLANTS[p.id].n} lớn nhanh +${boostDays} ngày.`);
+      markDirty();
+      return {
+        ...prev,
+        universal: prev.universal - 1,
+        plots,
+        stats: { ...prev.stats, totalUniversalFeed: prev.stats.totalUniversalFeed + 1 },
+      };
     });
   };
 
@@ -461,14 +801,20 @@ export default function App() {
         idx === selectedPlot && item
           ? {
               ...item,
-              growth: Math.min(PLANTS[item.id].days, item.growth + 2),
+              growth: Math.min(PLANTS[item.id].days, item.growth + 2.5),
               health: Math.min(5, item.health + 0.5),
             }
           : item
       );
       sfx('upgrade');
-      notify(`Dùng thuốc tăng tốc! ${PLANTS[p.id].n} tiến thêm +2 ngày.`);
-      return { ...prev, boost: prev.boost - 1, plots };
+      notify(`Dùng thuốc tăng tốc! ${PLANTS[p.id].n} tiến thêm +2.5 ngày.`);
+      markDirty();
+      return {
+        ...prev,
+        boost: prev.boost - 1,
+        plots,
+        stats: { ...prev.stats, totalBoostUsed: prev.stats.totalBoostUsed + 1 },
+      };
     });
   };
 
@@ -479,6 +825,7 @@ export default function App() {
       if (prev.coin < cost) return prev;
       sfx('coin');
       notify(`Đã mở thêm ô đất #${prev.plots.length + 1}!`);
+      markDirty();
       return {
         ...prev,
         coin: prev.coin - cost,
@@ -497,6 +844,7 @@ export default function App() {
       });
       sfx('click');
       notify('Đã đem ủ mẻ phân mới (24 giờ hoàn tất).');
+      markDirty();
       return {
         ...prev,
         m: nextM,
@@ -505,6 +853,8 @@ export default function App() {
           { id: `bag-${Date.now()}-${Math.random()}`, r: recipe, ready: prev.t + 24 },
         ],
         done: { ...prev.done, mixCount: (prev.done.mixCount || 0) + 1 },
+        weekly: { ...prev.weekly, mix: (prev.weekly.mix || 0) + 1 },
+        stats: { ...prev.stats, totalCompost: prev.stats.totalCompost + 1 },
       };
     });
   };
@@ -514,6 +864,7 @@ export default function App() {
       if (prev.coin < 10) return prev;
       sfx('upgrade');
       notify('Mẻ phân đã ủ xong, có thể mang đi bón ngay.');
+      markDirty();
       return {
         ...prev,
         coin: prev.coin - 10,
@@ -527,12 +878,15 @@ export default function App() {
       ...prev,
       bags: prev.bags.filter((b) => b.id !== bagId),
     }));
+    markDirty();
   };
 
   // --- Puzzle Actions ---
   const handleWinMemory = (firstTimeToday: boolean) => {
     setState((prev) => {
       sfx('harvest');
+      markDirty();
+      const nextStreak = prev.puzzleStreak + 1;
       if (firstTimeToday) {
         notify('Hoàn thành lật thẻ! Nhận 1 vé quay, 3 nước, 15 xu và mỗi nguyên liệu +1.');
         return {
@@ -541,31 +895,61 @@ export default function App() {
           water: prev.water + 3,
           coin: prev.coin + 15,
           m: { co: prev.m.co + 1, xuong: prev.m.xuong + 1, chuoi: prev.m.chuoi + 1 },
-          puzzleStreak: prev.puzzleStreak + 1,
+          puzzleStreak: nextStreak,
           done: { ...prev.done, mem: true },
+          stats: {
+            ...prev.stats,
+            totalMemoryWin: prev.stats.totalMemoryWin + 1,
+            totalCoinEarned: prev.stats.totalCoinEarned + 15,
+            maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+          },
         };
       }
       notify('Hoàn thành ván tự do! Hôm nay bạn đã nhận thưởng rồi.');
-      return { ...prev, puzzleStreak: prev.puzzleStreak + 1 };
+      return {
+        ...prev,
+        puzzleStreak: nextStreak,
+        stats: {
+          ...prev.stats,
+          totalMemoryWin: prev.stats.totalMemoryWin + 1,
+          maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+        },
+      };
     });
   };
 
   const handleAnswerRiddle = (correct: boolean, correctName: string, firstTimeToday: boolean) => {
     setState((prev) => {
+      markDirty();
       if (correct) {
         sfx('match');
+        const nextStreak = prev.puzzleStreak + 1;
         if (firstTimeToday) {
           notify(`Đúng là ${correctName}! Nhận 2 giọt nước và 12 xu.`);
           return {
             ...prev,
             water: prev.water + 2,
             coin: prev.coin + 12,
-            puzzleStreak: prev.puzzleStreak + 1,
+            puzzleStreak: nextStreak,
             done: { ...prev.done, riddle: true },
+            stats: {
+              ...prev.stats,
+              totalRiddleRight: prev.stats.totalRiddleRight + 1,
+              totalCoinEarned: prev.stats.totalCoinEarned + 12,
+              maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+            },
           };
         }
         notify(`Đúng rồi, ${correctName}!`);
-        return { ...prev, puzzleStreak: prev.puzzleStreak + 1 };
+        return {
+          ...prev,
+          puzzleStreak: nextStreak,
+          stats: {
+            ...prev.stats,
+            totalRiddleRight: prev.stats.totalRiddleRight + 1,
+            maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+          },
+        };
       }
       sfx('wrong');
       notify(`Đáp án đúng là ${correctName}.`);
@@ -575,20 +959,36 @@ export default function App() {
 
   const handleAnswerNpk = (correct: boolean, correctFormula: string, firstTimeToday: boolean) => {
     setState((prev) => {
+      markDirty();
       if (correct) {
         sfx('match');
+        const nextStreak = prev.puzzleStreak + 1;
         if (firstTimeToday) {
           notify('Ghép công thức chính xác! Nhận mỗi nguyên liệu +2 và 10 xu.');
           return {
             ...prev,
             coin: prev.coin + 10,
             m: { co: prev.m.co + 2, xuong: prev.m.xuong + 2, chuoi: prev.m.chuoi + 2 },
-            puzzleStreak: prev.puzzleStreak + 1,
+            puzzleStreak: nextStreak,
             done: { ...prev.done, npk: true },
+            stats: {
+              ...prev.stats,
+              totalNpkRight: prev.stats.totalNpkRight + 1,
+              totalCoinEarned: prev.stats.totalCoinEarned + 10,
+              maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+            },
           };
         }
         notify('Chính xác!');
-        return { ...prev, puzzleStreak: prev.puzzleStreak + 1 };
+        return {
+          ...prev,
+          puzzleStreak: nextStreak,
+          stats: {
+            ...prev.stats,
+            totalNpkRight: prev.stats.totalNpkRight + 1,
+            maxPuzzleStreak: Math.max(prev.stats.maxPuzzleStreak, nextStreak),
+          },
+        };
       }
       sfx('wrong');
       notify(`Công thức hợp nhất là: ${correctFormula}.`);
@@ -602,6 +1002,7 @@ export default function App() {
     const { nextState, results } = performGachaRolls(state, count, featured);
     setState(nextState);
     setLastGachaResults(results);
+    markDirty();
 
     const bestTier = Math.max(...results.map((r) => r.tier));
     if (bestTier >= 4) sfx('pullMythic');
@@ -619,17 +1020,20 @@ export default function App() {
   // --- Book & Gene Upgrade Actions ---
   const handleUpgradeTrait = (plantId: string, traitIdx: number) => {
     setState((prev) => {
-      const levels = [...(prev.lv[plantId] || [0, 0, 0, 0])] as [number, number, number, number];
+      const levels = [...getTraitLevels(prev, plantId)] as TraitLevels;
       const curLv = levels[traitIdx];
       const need = getUpgradeCost(curLv);
       if (curLv >= 5 || (prev.dup[plantId] || 0) < need) return prev;
       levels[traitIdx] = curLv + 1;
       sfx('upgrade');
       notify(`Đã nâng ${TRAITS[traitIdx].name} cho ${PLANTS[plantId].n} lên cấp ${curLv + 1}!`);
+      markDirty();
       return {
         ...prev,
         lv: { ...prev.lv, [plantId]: levels },
         dup: { ...prev.dup, [plantId]: (prev.dup[plantId] || 0) - need },
+        weekly: { ...prev.weekly, upgrade: (prev.weekly.upgrade || 0) + 1 },
+        stats: { ...prev.stats, totalUpgrade: prev.stats.totalUpgrade + 1 },
       };
     });
   };
@@ -642,10 +1046,16 @@ export default function App() {
       const gain = TIERS[PLANTS[plantId].tier].recycleEssence * take;
       sfx('coin');
       notify(`Đã tách ${take} thẻ trùng ${PLANTS[plantId].n}, nhận +${gain} tinh chất cây.`);
+      markDirty();
       return {
         ...prev,
         essence: prev.essence + gain,
         dup: { ...prev.dup, [plantId]: avail - take },
+        stats: {
+          ...prev.stats,
+          totalRecycle: prev.stats.totalRecycle + take,
+          totalEssenceEarned: prev.stats.totalEssenceEarned + gain,
+        },
       };
     });
   };
@@ -661,6 +1071,7 @@ export default function App() {
       isRecipe: outcome.isRecipe,
       bonusTraitUp: outcome.bonusTraitUp,
     });
+    markDirty();
     sfx(outcome.isRecipe ? 'pullMythic' : 'breed');
     notify(
       outcome.isRecipe
@@ -669,7 +1080,22 @@ export default function App() {
     );
   };
 
-  // --- Market Actions ---
+  // --- Market & Book Stall Actions ---
+  const handleBuyBook = (book: CareBookDef) => {
+    setState((prev) => {
+      if (prev.books[book.id] || prev.coin < book.price) return prev;
+      sfx('upgrade');
+      notify(`Đã mua "${book.title}". Vào Sổ tay chăm sóc để tra cứu ngay!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - book.price,
+        books: { ...prev.books, [book.id]: true },
+        stats: { ...prev.stats, totalShopBuys: prev.stats.totalShopBuys + 1 },
+      };
+    });
+  };
+
   const handleSellCrop = (plantId: string, qty: number) => {
     setState((prev) => {
       const avail = prev.inv[plantId] || 0;
@@ -692,6 +1118,7 @@ export default function App() {
           bonusTickets > 0 ? `, rớt thêm ${bonusTickets} vé quay!` : '.'
         }`
       );
+      markDirty();
       return {
         ...prev,
         coin: prev.coin + coinGain,
@@ -704,6 +1131,13 @@ export default function App() {
           chuoi: prev.m.chuoi + take,
         },
         done: { ...prev.done, sellCount: (prev.done.sellCount || 0) + take },
+        weekly: { ...prev.weekly, sell: (prev.weekly.sell || 0) + take },
+        stats: {
+          ...prev.stats,
+          totalSold: prev.stats.totalSold + take,
+          totalCoinEarned: prev.stats.totalCoinEarned + coinGain,
+          totalEssenceEarned: prev.stats.totalEssenceEarned + essenceGain,
+        },
       };
     });
   };
@@ -719,6 +1153,8 @@ export default function App() {
         inv: { ...prev.inv },
         orders: prev.orders.map((o) => (o.id === orderId ? { ...o, claimed: true } : o)),
         done: { ...prev.done, sellCount: (prev.done.sellCount || 0) + 1 },
+        weekly: { ...prev.weekly, orders: (prev.weekly.orders || 0) + 1 },
+        stats: { ...prev.stats, totalOrders: prev.stats.totalOrders + 1 },
       };
       ord.needs.forEach((n) => {
         next.inv[n.id] = (next.inv[n.id] || 0) - n.qty;
@@ -728,6 +1164,7 @@ export default function App() {
       });
       sfx('harvest');
       notify(`Đã giao đơn hàng cho ${ord.npc}!`);
+      markDirty();
       return next;
     });
   };
@@ -735,7 +1172,10 @@ export default function App() {
   // --- Shop Actions ---
   const handleBuyShopItem = (item: ShopItem) => {
     if (!hasEnoughCost(state, item.cost)) return;
-    let next = { ...state };
+    let next: GameState = {
+      ...state,
+      stats: { ...state.stats, totalShopBuys: state.stats.totalShopBuys + 1 },
+    };
     Object.entries(item.cost).forEach(([k, q]) => {
       next = addResource(next, k as ResourceKey, -(q || 0));
     });
@@ -744,6 +1184,7 @@ export default function App() {
       const { nextState, result } = openMysteryBox(next, item.mysteryBox);
       setState(nextState);
       setLastBoxResult(result);
+      markDirty();
       sfx(result.tier >= 4 ? 'pullMythic' : 'pullRare');
       notify(`Mở hộp nhận ${PLANTS[result.id].n} (${TIERS[result.tier].name})!`);
       return;
@@ -753,6 +1194,7 @@ export default function App() {
       next = addResource(next, k as ResourceKey, q || 0);
     });
     setState(next);
+    markDirty();
     sfx('coin');
     notify(`Trao đổi thành công: ${item.name}.`);
   };
@@ -774,11 +1216,19 @@ export default function App() {
       }
       return { ...prev, fast: true, last: Date.now() };
     });
+    markDirty();
     notify(!state.fast ? 'Đã bật chế độ thử nhanh (1 phút = 1 ngày).' : 'Đã quay về thời gian thực.');
   };
 
   const handleSkipHours = (hours: number) => {
-    setState((prev) => advanceTick(prev, hours));
+    setState((prev) => {
+      const { state: next, afkSummary } = advanceTickWithReport(prev, hours);
+      if (afkSummary && (afkSummary.autoWatered > 0 || afkSummary.autoHarvested > 0)) {
+        setAfkReport(afkSummary);
+      }
+      return next;
+    });
+    markDirty();
     sfx('click');
     notify(`Đã tua nhanh +${hours} giờ trong game.`);
   };
@@ -786,10 +1236,12 @@ export default function App() {
   const handleResetGame = () => {
     const fresh = createInitialState();
     setState(fresh);
+    setAfkReport(undefined);
     setLastGachaResults([]);
     setLastBoxResult(null);
     setLastBreed(null);
     setView('home');
+    markDirty();
     notify('Đã tạo lại khu vườn mới.');
   };
 
@@ -866,20 +1318,23 @@ export default function App() {
         </div>
       </header>
 
-      {/* Clean Unboxed Resource Bar */}
+      {/* Clean Unboxed Resource Bar + Personal Account Trigger */}
       <div className="bg-[var(--paper-alt)]/75 border-b border-[var(--line)]">
-        <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-xs sm:text-sm font-semibold tabular-nums">
+        <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs sm:text-sm font-semibold tabular-nums">
           <div className="flex items-center gap-1.5 text-[var(--ink)]">
             <WeatherIcon className="w-4 h-4 text-[var(--wood)] shrink-0" />
             <span>{hourNow}:00</span>
             <span className="text-[var(--mut)] font-normal">·</span>
             <span>{weatherLabel}</span>
+            {state.afk.enabled && (
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">· AFK</span>
+            )}
             {state.fast && (
               <span className="text-amber-700 dark:text-amber-400 font-semibold">· Nhanh</span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--ink)]">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[var(--ink)]">
             <span className="inline-flex items-center gap-1" title="Giọt nước">
               <DropIcon className="w-4 h-4" />
               {state.water}
@@ -896,7 +1351,7 @@ export default function App() {
               <EssenceIcon className="w-4 h-4" />
               {state.essence}
             </span>
-            <span className="hidden sm:inline-flex items-center gap-2.5 pl-3 border-l border-[var(--line)] text-[var(--mut)]">
+            <span className="hidden lg:inline-flex items-center gap-2.5 pl-3 border-l border-[var(--line)] text-[var(--mut)]">
               <span className="inline-flex items-center gap-1" title="Cỏ vụn (N)">
                 <GrassIcon className="w-4 h-4" />
                 {state.m.co}
@@ -910,6 +1365,16 @@ export default function App() {
                 {state.m.chuoi}
               </span>
             </span>
+            <button
+              onClick={() => setAccountOpen(true)}
+              className="inline-flex items-center gap-1.5 pl-3 border-l border-[var(--line)] text-[var(--ink)] hover:text-[var(--green)] transition-colors cursor-pointer"
+              title="Tài khoản cá nhân"
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span className="max-w-[96px] truncate">
+                {user ? user.displayName?.split(' ')[0] || 'Đã lưu' : 'Đăng nhập'}
+              </span>
+            </button>
           </div>
         </div>
       </div>
@@ -924,6 +1389,23 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {/* Dismissible AFK Summary Banner */}
+        {afkReport && (afkReport.autoWatered > 0 || afkReport.autoHarvested > 0) && (
+          <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[var(--ink)]">
+            <span>
+              <strong>Báo cáo treo máy AFK ({afkReport.hoursElapsed.toFixed(1)}h):</strong> tự tưới{' '}
+              <strong>{afkReport.autoWatered}</strong> lần, thu hoạch{' '}
+              <strong>{afkReport.autoHarvested}</strong> chậu (+{afkReport.ticketsEarned} vé quay).
+            </span>
+            <button
+              onClick={() => setAfkReport(undefined)}
+              className="text-xs font-bold text-[var(--green)] hover:underline cursor-pointer"
+            >
+              Đã xem
+            </button>
+          </div>
+        )}
 
         {view === 'home' && (
           <HomeView
@@ -947,6 +1429,8 @@ export default function App() {
             onWaterAll={handleWaterAll}
             onHarvestAll={handleHarvestAll}
             onUnlockPlot={handleUnlockPlot}
+            onUpdateAfk={handleUpdateAfk}
+            onNavigate={navigate}
           />
         )}
 
@@ -983,6 +1467,8 @@ export default function App() {
             onCompleteWeeds={handleCompleteWeeds}
             onDrawWell={handleDrawWell}
             onClaimMilestone={handleClaimMilestone}
+            onClaimWeekly={handleClaimWeekly}
+            onClaimAchievement={handleClaimAchievement}
           />
         )}
 
@@ -1027,6 +1513,14 @@ export default function App() {
             state={state}
             lastBreed={lastBreed}
             onBreed={handleCrossbreed}
+            onNavigate={navigate}
+          />
+        )}
+
+        {view === 'guide' && (
+          <CareGuideView
+            state={state}
+            onNavigate={navigate}
           />
         )}
 
@@ -1035,6 +1529,7 @@ export default function App() {
             state={state}
             onSell={handleSellCrop}
             onFulfillOrder={handleFulfillOrder}
+            onBuyBook={handleBuyBook}
             onNavigate={navigate}
           />
         )}
@@ -1051,15 +1546,20 @@ export default function App() {
         {view === 'help' && (
           <HelpView
             state={state}
+            user={user}
             onToggleFast={handleToggleFast}
             onSkipHours={handleSkipHours}
-            onToggleTheme={() =>
+            onToggleTheme={() => {
               setState((prev) => ({
                 ...prev,
                 theme: prev.theme === 'dark' ? 'light' : 'dark',
-              }))
-            }
-            onToggleSound={() => setState((prev) => ({ ...prev, sound: !prev.sound }))}
+              }));
+              markDirty();
+            }}
+            onToggleSound={() => {
+              setState((prev) => ({ ...prev, sound: !prev.sound }));
+              markDirty();
+            }}
             onResetGame={handleResetGame}
           />
         )}
@@ -1086,6 +1586,20 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Personal Account Modal */}
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        authBusy={authBusy}
+        syncStatus={syncStatus}
+        state={state}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onUploadCloud={handleUploadCloud}
+        onDownloadCloud={handleDownloadCloud}
+      />
     </div>
   );
 }

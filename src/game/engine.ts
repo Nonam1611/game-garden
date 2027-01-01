@@ -10,15 +10,18 @@ import {
   WEATHER_INFO,
 } from './data';
 import type {
+  AfkSummary,
   GameState,
+  LifetimeStats,
   MarketOrder,
   MaterialKey,
   PullResult,
   ResourceKey,
+  TraitLevels,
   WeatherKey,
 } from './types';
 
-export const SAVE_KEY = 'vuonmam3';
+export const SAVE_KEY = 'vuonmam4';
 
 export function localGameHour(): number {
   return (Date.now() - new Date().getTimezoneOffset() * 6e4) / 36e5;
@@ -36,18 +39,29 @@ export function getSkyMode(t: number): WeatherKey | 'night' {
   return getWeatherAt(t);
 }
 
-/** Deterministic daily hash */
+/** Deterministic forecast for the next 24h in 6-hour blocks */
+export function getWeatherForecast(t: number): Array<{ hourLabel: string; weather: WeatherKey }> {
+  const out: Array<{ hourLabel: string; weather: WeatherKey }> = [];
+  for (let i = 0; i < 4; i++) {
+    const targetT = t + i * 6;
+    const h = Math.floor(((targetT % 24) + 24) % 24);
+    out.push({
+      hourLabel: i === 0 ? 'Hiện tại' : `+${i * 6}h (${h}:00)`,
+      weather: getWeatherAt(targetT),
+    });
+  }
+  return out;
+}
+
 export function seededIdx(seed: number, mod: number): number {
   return (Math.imul(seed + 17, 2654435761) >>> 11) % mod;
 }
 
-/** Daily featured plant (tier 4 or 5) with doubled rate inside its tier */
 export function getFeaturedPlantId(day: number): string {
   const pool = PLANT_IDS.filter((id) => PLANTS[id].tier >= 4);
   return pool[seededIdx(day, pool.length)];
 }
 
-/** 3 crops in high demand today (+35% sell price + bonus ingredient) */
 export function getDailyHotCrops(day: number): string[] {
   const picks: string[] = [];
   let cursor = day * 7 + 3;
@@ -58,7 +72,6 @@ export function getDailyHotCrops(day: number): string[] {
   return picks;
 }
 
-/** Generate 3 village NPC orders for the day */
 export function generateDailyOrders(day: number, ownedIds: string[]): MarketOrder[] {
   const orders: MarketOrder[] = [];
   const pool = ownedIds.length >= 3 ? ownedIds : PLANT_IDS.filter((id) => PLANTS[id].tier <= 2);
@@ -77,52 +90,81 @@ export function generateDailyOrders(day: number, ownedIds: string[]): MarketOrde
     const needs = i === 0 ? [{ id: id1, qty: qty1 }] : [{ id: id1, qty: 1 }, { id: id2, qty: 1 }];
 
     const reward: Partial<Record<ResourceKey, number>> = {
-      coin: Math.round(baseVal * (i === 0 ? 2.6 : 2.1) + 25 + tierMax * 15),
+      coin: Math.round(baseVal * (i === 0 ? 2.6 : 2.1) + 25 + tierMax * 18),
     };
     if (i === 0) {
-      reward.water = 5;
+      reward.water = 6;
       reward.co = 2;
       reward.xuong = 2;
       reward.chuoi = 2;
     } else if (i === 1) {
       reward.tk = 1;
-      reward.essence = 10 + tierMax * 4;
+      reward.essence = 12 + tierMax * 5;
     } else {
       reward.tk = 1;
-      reward.water = 6;
-      reward.essence = 15 + tierMax * 5;
+      reward.water = 7;
+      reward.essence = 18 + tierMax * 6;
     }
 
-    orders.push({
-      id: `ord-${day}-${i}`,
-      npc,
-      needs,
-      reward,
-      claimed: false,
-    });
+    orders.push({ id: `ord-${day}-${i}`, npc, needs, reward, claimed: false });
   }
   return orders;
+}
+
+export function createEmptyStats(): LifetimeStats {
+  return {
+    totalHarvest: 0,
+    totalWater: 0,
+    totalCoinEarned: 0,
+    totalSold: 0,
+    totalOrders: 0,
+    totalCompost: 0,
+    totalPerfectFeed: 0,
+    totalUniversalFeed: 0,
+    totalBoostUsed: 0,
+    totalBreed: 0,
+    totalUpgrade: 0,
+    totalRecycle: 0,
+    totalQuizRight: 0,
+    totalMemoryWin: 0,
+    totalRiddleRight: 0,
+    totalNpkRight: 0,
+    totalBugTasks: 0,
+    totalWeedTasks: 0,
+    totalWellTasks: 0,
+    totalCheckins: 0,
+    totalAfkHours: 0,
+    totalAutoWater: 0,
+    totalAutoHarvest: 0,
+    totalShopBuys: 0,
+    totalTicketsSpent: 0,
+    totalEssenceEarned: 0,
+    maxStreak: 0,
+    maxPuzzleStreak: 0,
+    totalDaysPlayed: 1,
+  };
 }
 
 export function createInitialState(): GameState {
   const t = localGameHour();
   const day = Math.floor(t / 24);
-  const lv: Record<string, [number, number, number, number]> = {};
+  const week = Math.floor(day / 7);
+  const lv: Record<string, TraitLevels> = {};
   STARTER_PLANTS.forEach((id) => {
-    lv[id] = [0, 0, 0, 0];
+    lv[id] = [0, 0, 0, 0, 0, 0, 0, 0];
   });
   return {
-    version: 3,
+    version: 4,
     t,
     last: Date.now(),
     fast: false,
-    water: 12,
-    coin: 60,
+    water: 15,
+    coin: 80,
     tk: 10,
-    essence: 15,
+    essence: 20,
     universal: 1,
     boost: 0,
-    m: { co: 5, xuong: 5, chuoi: 5 },
+    m: { co: 6, xuong: 6, chuoi: 6 },
     bags: [],
     plots: [
       { id: 'raumuong', growth: 3.2, health: 4.5, moist: 64, fed: 0 },
@@ -130,6 +172,22 @@ export function createInitialState(): GameState {
       null,
     ],
     done: {},
+    weekly: { claimed: {} },
+    week,
+    stats: createEmptyStats(),
+    achClaimed: {},
+    books: {
+      water_weather: false,
+      npk_compost: false,
+      genetics_breed: false,
+    },
+    afk: {
+      enabled: false,
+      autoWater: true,
+      autoHarvest: false,
+      autoReplant: false,
+      startedAt: 0,
+    },
     day,
     streak: 0,
     lastCheckinDay: -1,
@@ -152,108 +210,96 @@ export function createInitialState(): GameState {
   };
 }
 
-function normalizeLv(raw: unknown): [number, number, number, number] {
+/** Migrate old 3- or 4-element trait arrays to 8 traits cleanly */
+export function normalizeLv(raw: unknown): TraitLevels {
   if (Array.isArray(raw)) {
+    // If legacy 4-trait order [speed, drought, yield, resist], map to new 8-trait order
+    if (raw.length <= 4) {
+      return [
+        Number(raw[0]) || 0, // 0: Lớn nhanh
+        Number(raw[2]) || 0, // 1: Sai quả
+        0,                   // 2: Quang hợp mạnh
+        0,                   // 3: Thu hoạch vàng
+        Number(raw[1]) || 0, // 4: Chịu hạn
+        Number(raw[3]) || 0, // 5: Kháng bệnh
+        0,                   // 6: Ưa ẩm
+        0,                   // 7: Bất tử di truyền
+      ];
+    }
     return [
       Number(raw[0]) || 0,
       Number(raw[1]) || 0,
       Number(raw[2]) || 0,
       Number(raw[3]) || 0,
+      Number(raw[4]) || 0,
+      Number(raw[5]) || 0,
+      Number(raw[6]) || 0,
+      Number(raw[7]) || 0,
     ];
   }
-  return [0, 0, 0, 0];
+  return [0, 0, 0, 0, 0, 0, 0, 0];
+}
+
+export function hydrateState(raw: Partial<GameState>): GameState {
+  const fallback = createInitialState();
+  const lv: Record<string, TraitLevels> = {};
+  if (raw.lv) {
+    for (const [k, val] of Object.entries(raw.lv)) {
+      if (PLANTS[k]) lv[k] = normalizeLv(val);
+    }
+  }
+  STARTER_PLANTS.forEach((id) => {
+    if (!lv[id]) lv[id] = [0, 0, 0, 0, 0, 0, 0, 0];
+  });
+
+  const merged: GameState = {
+    ...fallback,
+    ...raw,
+    version: 4,
+    lv,
+    m: {
+      co: raw.m?.co ?? 5,
+      xuong: raw.m?.xuong ?? 5,
+      chuoi: raw.m?.chuoi ?? 5,
+    },
+    done: raw.done || {},
+    weekly: raw.weekly ? { ...raw.weekly, claimed: raw.weekly.claimed || {} } : { claimed: {} },
+    stats: { ...createEmptyStats(), ...(raw.stats || {}) },
+    achClaimed: raw.achClaimed || {},
+    books: { ...fallback.books, ...(raw.books || {}) },
+    afk: { ...fallback.afk, ...(raw.afk || {}) },
+    got: raw.got || {},
+    dup: raw.dup || {},
+    inv: raw.inv || {},
+    bags: Array.isArray(raw.bags) ? raw.bags : [],
+    plots: Array.isArray(raw.plots)
+      ? raw.plots.map((p) => (p && PLANTS[p.id] ? p : null))
+      : fallback.plots,
+    pullHistory: Array.isArray(raw.pullHistory) ? raw.pullHistory : [],
+    discoveredRecipes: Array.isArray(raw.discoveredRecipes) ? raw.discoveredRecipes : [],
+    breedHistory: Array.isArray(raw.breedHistory) ? raw.breedHistory : [],
+    orders: Array.isArray(raw.orders) ? raw.orders : [],
+  };
+
+  if (merged.ordersDay !== merged.day || merged.orders.length === 0) {
+    merged.orders = generateDailyOrders(merged.day, Object.keys(merged.lv));
+    merged.ordersDay = merged.day;
+  }
+  merged.week = Math.floor(merged.day / 7);
+  return merged;
 }
 
 export function loadState(): GameState {
-  const fallback = createInitialState();
   try {
-    const rawV3 = localStorage.getItem(SAVE_KEY);
-    if (rawV3) {
-      const parsed = JSON.parse(rawV3) as Partial<GameState>;
-      if (parsed && Array.isArray(parsed.plots)) {
-        const lv: Record<string, [number, number, number, number]> = {};
-        if (parsed.lv) {
-          for (const [k, val] of Object.entries(parsed.lv)) {
-            if (PLANTS[k]) lv[k] = normalizeLv(val);
-          }
+    for (const key of [SAVE_KEY, 'vuonmam3', 'vuonmam2']) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<GameState>;
+        if (parsed && Array.isArray(parsed.plots)) {
+          return hydrateState(parsed);
         }
-        STARTER_PLANTS.forEach((id) => {
-          if (!lv[id]) lv[id] = [0, 0, 0, 0];
-        });
-        const state: GameState = {
-          ...fallback,
-          ...parsed,
-          lv,
-          m: {
-            co: parsed.m?.co ?? 4,
-            xuong: parsed.m?.xuong ?? 4,
-            chuoi: parsed.m?.chuoi ?? 4,
-          },
-          done: parsed.done || {},
-          got: parsed.got || {},
-          dup: parsed.dup || {},
-          inv: parsed.inv || {},
-          bags: Array.isArray(parsed.bags) ? parsed.bags : [],
-          pullHistory: Array.isArray(parsed.pullHistory) ? parsed.pullHistory : [],
-          discoveredRecipes: Array.isArray(parsed.discoveredRecipes) ? parsed.discoveredRecipes : [],
-          breedHistory: Array.isArray(parsed.breedHistory) ? parsed.breedHistory : [],
-          orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-        };
-        if (state.ordersDay !== state.day || state.orders.length === 0) {
-          state.orders = generateDailyOrders(state.day, Object.keys(state.lv));
-          state.ordersDay = state.day;
-        }
-        return state;
       }
     }
-
-    // Migrate from vuonmam2 (original HTML prototype)
-    const rawV2 = localStorage.getItem('vuonmam2');
-    if (rawV2) {
-      const old = JSON.parse(rawV2);
-      if (old && Array.isArray(old.plots)) {
-        const lv: Record<string, [number, number, number, number]> = {};
-        STARTER_PLANTS.forEach((id) => {
-          lv[id] = [0, 0, 0, 0];
-        });
-        if (old.lv) {
-          for (const [k, v] of Object.entries(old.lv)) {
-            if (PLANTS[k]) lv[k] = normalizeLv(v);
-          }
-        }
-        const day = Math.floor((old.t || localGameHour()) / 24);
-        return {
-          ...fallback,
-          t: old.t || fallback.t,
-          last: old.last || Date.now(),
-          fast: Boolean(old.fast),
-          water: Number(old.water) || 8,
-          coin: Number(old.coin) || 0,
-          tk: Number(old.tk ?? 10),
-          m: old.m || { co: 4, xuong: 4, chuoi: 4 },
-          bags: Array.isArray(old.bags)
-            ? old.bags.map((b: { r: Record<MaterialKey, number>; ready: number }, idx: number) => ({
-                id: `mig-${idx}-${Date.now()}`,
-                r: b.r,
-                ready: b.ready,
-              }))
-            : [],
-          plots: old.plots.map((p: { id: string; growth: number; health: number; moist: number; fed: number } | null) =>
-            p && PLANTS[p.id] ? p : null
-          ),
-          done: old.done || {},
-          day,
-          got: old.got || {},
-          lv,
-          dup: old.dup || {},
-          inv: old.inv || {},
-          orders: generateDailyOrders(day, Object.keys(lv)),
-          ordersDay: day,
-        };
-      }
-    }
-
-    // Migrate from original vuonmam
     const rawV1 = localStorage.getItem('vuonmam');
     if (rawV1) {
       const o = JSON.parse(rawV1);
@@ -269,63 +315,82 @@ export function loadState(): GameState {
             moist: 60,
             fed: 0,
           };
-          if (!next.lv[o.pot.id]) next.lv[o.pot.id] = [0, 0, 0, 0];
         }
         return next;
       }
     }
   } catch {
-    // Corrupted localStorage falls back gracefully
+    // Ignore storage read errors
   }
-  return fallback;
+  return createInitialState();
 }
 
 export function saveState(state: GameState): void {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore storage quota errors
+    // Ignore quota errors
   }
 }
 
-// Gene multipliers
-export function getTraitLevels(state: GameState, plantId: string): [number, number, number, number] {
-  return state.lv[plantId] || [0, 0, 0, 0];
+// --- 8 Gene Multiplier Helpers ---
+export function getTraitLevels(state: GameState, plantId: string): TraitLevels {
+  return state.lv[plantId] || [0, 0, 0, 0, 0, 0, 0, 0];
 }
 
-export function getGrowthSpeed(state: GameState, plantId: string): number {
+export function getGrowthSpeed(state: GameState, plantId: string, weather?: WeatherKey): number {
   const levels = getTraitLevels(state, plantId);
-  const totalUpgrades = levels[0] + levels[1] + levels[2] + levels[3];
-  // Dominant trait 0 adds +10%/lv, and every gene level on ANY trait adds +3%/lv!
-  return 1 + 0.1 * levels[0] + 0.03 * totalUpgrades;
+  const totalUpgrades = levels.reduce((a, b) => a + b, 0);
+  const sunBonus = weather === 'nang' || weather === 'may' ? 0.1 * levels[2] : 0;
+  return 1 + 0.1 * levels[0] + sunBonus + 0.025 * totalUpgrades;
+}
+
+export function getFertilizerBonusMult(state: GameState, plantId: string): number {
+  const levels = getTraitLevels(state, plantId);
+  return 1 + 0.15 * levels[2];
+}
+
+export function getGoldenHarvestChance(state: GameState, plantId: string): number {
+  const levels = getTraitLevels(state, plantId);
+  return levels[3] * 10;
 }
 
 export function getDroughtResist(state: GameState, plantId: string): number {
   const levels = getTraitLevels(state, plantId);
-  return Math.max(0.35, 1 - 0.1 * levels[1]);
+  return Math.max(0.35, 1 - 0.1 * levels[4]);
 }
 
 export function getHealthDecayMult(state: GameState, plantId: string): number {
   const levels = getTraitLevels(state, plantId);
-  return Math.max(0.3, 1 - 0.12 * levels[3]);
+  return Math.max(0.28, 1 - 0.12 * levels[5]);
+}
+
+export function getBonusTicketChance(state: GameState, plantId: string): number {
+  const levels = getTraitLevels(state, plantId);
+  return levels[5] * 6;
+}
+
+export function getMoistureEfficiency(state: GameState, plantId: string): number {
+  const levels = getTraitLevels(state, plantId);
+  return 1 + 0.12 * levels[6];
 }
 
 export function getSellPrice(state: GameState, plantId: string, hotCrops?: string[]): number {
   const def = PLANTS[plantId];
   if (!def) return 0;
   const levels = getTraitLevels(state, plantId);
-  const base = TIERS[def.tier].basePrice * (1 + 0.18 * levels[2]);
+  const base = TIERS[def.tier].basePrice * (1 + 0.18 * levels[1]);
   const hotMult = hotCrops && hotCrops.includes(plantId) ? 1.35 : 1;
   return Math.round(base * hotMult);
 }
 
 export function getExtraYieldChance(state: GameState, plantId: string): number {
   const levels = getTraitLevels(state, plantId);
-  return Math.min(80, levels[2] * 12);
+  return Math.min(80, levels[1] * 10);
 }
 
 export function getUpgradeCost(currentLevel: number): number {
-  return currentLevel + 1; // 1, 2, 3, 4, 5 duplicate cards
+  return currentLevel + 1;
 }
 
 export function getResourceAmount(state: GameState, key: ResourceKey): number {
@@ -345,6 +410,12 @@ export function addResource(state: GameState, key: ResourceKey, amount: number):
   return {
     ...state,
     [key]: Math.max(0, current + amount),
+    stats:
+      key === 'coin' && amount > 0
+        ? { ...state.stats, totalCoinEarned: state.stats.totalCoinEarned + amount }
+        : key === 'essence' && amount > 0
+          ? { ...state.stats, totalEssenceEarned: state.stats.totalEssenceEarned + amount }
+          : state.stats,
   };
 }
 
@@ -355,23 +426,39 @@ export function formatRecipe(mix: Record<MaterialKey, number>): string {
 }
 
 export function findMatchingPlants(mix: Record<MaterialKey, number>): string[] {
-  return PLANT_IDS.filter((id) =>
-    MATERIAL_KEYS.every((k) => PLANTS[id].mix[k] === mix[k])
-  );
+  return PLANT_IDS.filter((id) => MATERIAL_KEYS.every((k) => PLANTS[id].mix[k] === mix[k]));
 }
 
 export function hasEnoughCost(state: GameState, cost: Partial<Record<ResourceKey, number>>): boolean {
   return Object.entries(cost).every(([k, qty]) => getResourceAmount(state, k as ResourceKey) >= (qty || 0));
 }
 
-/** Advances time, weather, moisture, growth, health, and daily reset */
-export function advanceTick(prev: GameState, extraHours = 0): GameState {
+/**
+ * Advances simulation time, weather, moisture, growth, health, weekly/daily resets,
+ * AND performs AFK/idle auto-water, auto-harvest, and auto-replant when enabled!
+ */
+export function advanceTickWithReport(
+  prev: GameState,
+  extraHours = 0
+): { state: GameState; afkSummary?: AfkSummary } {
   const now = Date.now();
   let dt = Math.max(0, (now - prev.last) / 36e5) * (prev.fast ? 1440 : 1) + extraHours;
   dt = Math.min(dt, 720);
 
   let t = prev.t;
+  let water = prev.water;
+  let tk = prev.tk;
+  const inv = { ...prev.inv };
+  const got = { ...prev.got };
+  const stats = { ...prev.stats };
+  const weekly = { ...prev.weekly, claimed: { ...(prev.weekly.claimed || {}) } };
+  const done = { ...prev.done };
   const plots = prev.plots.map((p) => (p ? { ...p } : null));
+
+  let autoWatered = 0;
+  let autoHarvested = 0;
+  let ticketsEarned = 0;
+  const elapsedForAfk = prev.afk.enabled ? dt : 0;
 
   let rem = dt;
   while (rem > 0) {
@@ -381,44 +468,115 @@ export function advanceTick(prev: GameState, extraHours = 0): GameState {
     const w = getWeatherAt(t);
     const dryMult = WEATHER_INFO[w].dryMult;
 
-    for (const p of plots) {
+    for (let i = 0; i < plots.length; i++) {
+      const p = plots[i];
       if (!p || p.health <= 0) continue;
       const def = PLANTS[p.id];
       if (!def) continue;
+
       const resist = getDroughtResist(prev, p.id);
-      const speed = getGrowthSpeed(prev, p.id);
+      const speed = getGrowthSpeed(prev, p.id, w);
       const decayMult = getHealthDecayMult(prev, p.id);
+      const moistEff = getMoistureEfficiency(prev, p.id);
 
       p.moist = Math.max(
         0,
-        Math.min(100, p.moist + (w === 'mua' ? 4 * h : (-def.water * 30 * dryMult * resist * h) / 24))
+        Math.min(
+          100,
+          p.moist + (w === 'mua' ? 4 * moistEff * h : (-def.water * 30 * dryMult * resist * h) / 24)
+        )
       );
 
-      const ok = p.moist >= 30 && p.moist <= 90;
-      const bad = p.moist < 15 || p.moist > 95;
+      // AFK auto-water
+      if (prev.afk.enabled && prev.afk.autoWater && p.moist < 35 && water > 0 && p.growth < def.days) {
+        water--;
+        p.moist = Math.min(100, p.moist + Math.round(30 * moistEff));
+        autoWatered++;
+        stats.totalAutoWater++;
+        stats.totalWater++;
+        weekly.water = (weekly.water || 0) + 1;
+      }
+
+      const floodThreshold = 95 + getTraitLevels(prev, p.id)[6]; // trait 6 helps prevent flooding!
+      const ok = p.moist >= 30 && p.moist <= Math.min(100, 90 + getTraitLevels(prev, p.id)[6]);
+      const bad = p.moist < 15 || p.moist > Math.min(100, floodThreshold);
+
       p.growth = Math.min(def.days, p.growth + (h / 24) * speed * (ok ? 1 : bad ? 0 : 0.4));
       if (p.growth < def.days) {
         p.health = Math.max(0, Math.min(5, p.health + (bad ? (-h / 12) * decayMult : ok ? h / 24 : 0)));
       }
+
+      // AFK auto-harvest
+      if (prev.afk.enabled && prev.afk.autoHarvest && p.growth >= def.days && p.health > 0) {
+        let qty = p.health > 3 ? 2 : 1;
+        if (Math.random() * 100 < getExtraYieldChance(prev, p.id)) qty += 1;
+        const bonusTk = Math.random() * 100 < getBonusTicketChance(prev, p.id) ? 1 : 0;
+        const gainedTk = 1 + bonusTk;
+
+        inv[p.id] = (inv[p.id] || 0) + qty;
+        got[p.id] = (got[p.id] || 0) + qty;
+        tk += gainedTk;
+        ticketsEarned += gainedTk;
+        autoHarvested++;
+        stats.totalAutoHarvest++;
+        stats.totalHarvest++;
+        done.harvestCount = (done.harvestCount || 0) + 1;
+        weekly.harvest = (weekly.harvest || 0) + 1;
+
+        if (prev.afk.autoReplant) {
+          plots[i] = { id: p.id, growth: 0, health: 5, moist: 55, fed: t - 24 };
+        } else {
+          plots[i] = null;
+        }
+      }
     }
   }
 
-  const day = Math.floor(t / 24);
-  const newDay = day !== prev.day;
+  if (prev.afk.enabled && elapsedForAfk > 0) {
+    stats.totalAfkHours += elapsedForAfk;
+  }
 
-  return {
+  const day = Math.floor(t / 24);
+  const week = Math.floor(day / 7);
+  const newDay = day !== prev.day;
+  const newWeek = week !== prev.week;
+  if (newDay) stats.totalDaysPlayed++;
+
+  const nextState: GameState = {
     ...prev,
     t,
     last: now,
+    water,
+    tk,
+    inv,
+    got,
+    stats,
     plots,
     day,
-    done: newDay ? {} : prev.done,
+    week,
+    done: newDay ? {} : done,
+    weekly: newWeek ? { claimed: {} } : weekly,
     orders: newDay ? generateDailyOrders(day, Object.keys(prev.lv)) : prev.orders,
     ordersDay: newDay ? day : prev.ordersDay,
   };
+
+  const afkSummary =
+    prev.afk.enabled && (autoWatered > 0 || autoHarvested > 0 || elapsedForAfk >= 0.5)
+      ? {
+          hoursElapsed: elapsedForAfk,
+          autoWatered,
+          autoHarvested,
+          ticketsEarned,
+        }
+      : undefined;
+
+  return { state: nextState, afkSummary };
 }
 
-/** Roll gacha with full 6-tier odds, pity guarantees, and daily rate-up spotlight */
+export function advanceTick(prev: GameState, extraHours = 0): GameState {
+  return advanceTickWithReport(prev, extraHours).state;
+}
+
 export function performGachaRolls(
   state: GameState,
   count: number,
@@ -443,7 +601,6 @@ export function performGachaRolls(
       tier++;
     }
 
-    // Pity guarantees
     if (pityLeg >= 60) {
       tier = Math.max(tier, 4);
     } else if (pityEpic >= 30) {
@@ -459,7 +616,6 @@ export function performGachaRolls(
     const pool = PLANT_IDS.filter((id) => PLANTS[id].tier === tier);
     let chosenId = pool[Math.floor(Math.random() * pool.length)];
 
-    // Featured banner: double chance for today's spotlight plant within its tier
     const featured = useFeaturedBanner && PLANTS[featuredId]?.tier === tier;
     if (featured && Math.random() < 0.5) {
       chosenId = featuredId;
@@ -467,7 +623,7 @@ export function performGachaRolls(
 
     const isNew = !lv[chosenId];
     if (isNew) {
-      lv[chosenId] = [0, 0, 0, 0];
+      lv[chosenId] = [0, 0, 0, 0, 0, 0, 0, 0];
     } else {
       dup[chosenId] = (dup[chosenId] || 0) + 1;
     }
@@ -495,26 +651,30 @@ export function performGachaRolls(
       ...state.done,
       rollCount: (state.done.rollCount || 0) + count,
     },
+    weekly: {
+      ...state.weekly,
+      roll: (state.weekly.roll || 0) + count,
+    },
+    stats: {
+      ...state.stats,
+      totalTicketsSpent: state.stats.totalTicketsSpent + count,
+    },
   };
 
   return { nextState, results };
 }
 
-/** Open a mystery seed box from the Shop */
 export function openMysteryBox(
   state: GameState,
   boxType: 'good_rare' | 'epic_plus'
 ): { nextState: GameState; result: PullResult } {
-  const minTier = boxType === 'good_rare' ? 1 : 3;
-  const maxTier = boxType === 'good_rare' ? 3 : 5;
   const r = Math.random() * 100;
-  let tier = minTier;
+  let tier = boxType === 'good_rare' ? 1 : 3;
   if (boxType === 'good_rare') {
     tier = r < 55 ? 1 : r < 90 ? 2 : 3;
   } else {
     tier = r < 68 ? 3 : r < 94 ? 4 : 5;
   }
-  tier = Math.min(maxTier, Math.max(minTier, tier));
 
   const tierPool = PLANT_IDS.filter((id) => PLANTS[id].tier === tier);
   const unownedPool = tierPool.filter((id) => !state.lv[id]);
@@ -524,7 +684,7 @@ export function openMysteryBox(
   const isNew = !state.lv[chosenId];
   const lv = { ...state.lv };
   const dup = { ...state.dup };
-  if (isNew) lv[chosenId] = [0, 0, 0, 0];
+  if (isNew) lv[chosenId] = [0, 0, 0, 0, 0, 0, 0, 0];
   else dup[chosenId] = (dup[chosenId] || 0) + 1;
 
   const result: PullResult = { id: chosenId, isNew, tier, ts: Date.now() };
@@ -537,7 +697,6 @@ export function openMysteryBox(
   return { nextState, result };
 }
 
-/** Perform crossbreeding in the Genetics Lab */
 export function performCrossbreed(
   state: GameState,
   parentA: string,
@@ -556,6 +715,10 @@ export function performCrossbreed(
       (rc.parentA === parentB && rc.parentB === parentA)
   );
 
+  const lvA = getTraitLevels(state, parentA);
+  const lvB = getTraitLevels(state, parentB);
+  const inheritGeneLv = Math.max(lvA[7], lvB[7]); // Bất tử di truyền
+
   let resultId: string;
   let isRecipe = false;
   let recipeId: string | undefined;
@@ -566,9 +729,11 @@ export function performCrossbreed(
     recipeId = recipe.id;
   } else {
     const avgTier = (PLANTS[parentA].tier + PLANTS[parentB].tier) / 2;
-    const roll = Math.random();
-    // 25% chance to mutate up one tier!
-    const targetTier = Math.min(5, Math.max(0, roll < 0.25 ? Math.ceil(avgTier + 0.6) : Math.round(avgTier)));
+    const mutateChance = 0.25 + inheritGeneLv * 0.05;
+    const targetTier = Math.min(
+      5,
+      Math.max(0, Math.random() < mutateChance ? Math.ceil(avgTier + 0.6) : Math.round(avgTier))
+    );
     const pool = PLANT_IDS.filter((id) => PLANTS[id].tier === targetTier);
     resultId = pool[Math.floor(Math.random() * pool.length)];
   }
@@ -577,19 +742,19 @@ export function performCrossbreed(
   const dup = { ...state.dup };
   const isNew = !lv[resultId];
   if (isNew) {
-    lv[resultId] = [0, 0, 0, 0];
+    lv[resultId] = [0, 0, 0, 0, 0, 0, 0, 0];
   } else {
     dup[resultId] = (dup[resultId] || 0) + (isRecipe ? 2 : 1);
   }
 
-  // Mendelian bonus: if both parents share a trait >= 2, small chance child starts/gains +1 level
   let bonusTraitUp: number | undefined;
-  const lvA = getTraitLevels(state, parentA);
-  const lvB = getTraitLevels(state, parentB);
-  const sharedStrong = [0, 1, 2, 3].filter((idx) => lvA[idx] >= 2 && lvB[idx] >= 2 && lv[resultId][idx] < 5);
-  if (sharedStrong.length > 0 && Math.random() < 0.45) {
+  const inheritChance = Math.min(0.9, 0.35 + inheritGeneLv * 0.1);
+  const sharedStrong = [0, 1, 2, 3, 4, 5, 6, 7].filter(
+    (idx) => lvA[idx] >= 2 && lvB[idx] >= 2 && lv[resultId][idx] < 5
+  );
+  if (sharedStrong.length > 0 && Math.random() < inheritChance) {
     const traitIdx = sharedStrong[Math.floor(Math.random() * sharedStrong.length)];
-    const updated = [...lv[resultId]] as [number, number, number, number];
+    const updated = [...lv[resultId]] as TraitLevels;
     updated[traitIdx] = Math.min(5, updated[traitIdx] + 1);
     lv[resultId] = updated;
     bonusTraitUp = traitIdx;
@@ -600,28 +765,32 @@ export function performCrossbreed(
       ? [...state.discoveredRecipes, recipeId]
       : state.discoveredRecipes;
 
+  const essGain = isRecipe ? 15 : 5;
+
   const nextState: GameState = {
     ...state,
     coin: state.coin - 35,
     water: state.water - 2,
-    essence: state.essence + (isRecipe ? 12 : 4),
+    essence: state.essence + essGain,
     lv,
     dup,
     discoveredRecipes,
     breedHistory: [
       { parentA, parentB, resultId, isNew, isRecipe, ts: Date.now() },
       ...state.breedHistory,
-    ].slice(0, 20),
-    done: {
-      ...state.done,
-      breedCount: (state.done.breedCount || 0) + 1,
+    ].slice(0, 25),
+    done: { ...state.done, breedCount: (state.done.breedCount || 0) + 1 },
+    weekly: { ...state.weekly, breed: (state.weekly.breed || 0) + 1 },
+    stats: {
+      ...state.stats,
+      totalBreed: state.stats.totalBreed + 1,
+      totalEssenceEarned: state.stats.totalEssenceEarned + essGain,
     },
   };
 
   return { nextState, resultId, isNew, isRecipe, bonusTraitUp, recipeId };
 }
 
-/** Find matching recipe for two parents (only used to show hints / discovered badge) */
 export function findRecipeForParents(a: string, b: string) {
   return BREED_RECIPES.find(
     (rc) => (rc.parentA === a && rc.parentB === b) || (rc.parentA === b && rc.parentB === a)

@@ -52,7 +52,7 @@ export const BookView: React.FC<BookViewProps> = ({
 
   const selDef = selectedId ? PLANTS[selectedId] : null;
   const selOwned = selectedId ? Boolean(state.lv[selectedId]) : false;
-  const selLevels = selectedId ? getTraitLevels(state, selectedId) : ([0, 0, 0, 0] as [number, number, number, number]);
+  const selLevels = selectedId ? getTraitLevels(state, selectedId) : [0, 0, 0, 0, 0, 0, 0, 0];
   const selDups = selectedId ? state.dup[selectedId] || 0 : 0;
 
   return (
@@ -60,10 +60,10 @@ export const BookView: React.FC<BookViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold text-[var(--ink)]">
-            Sổ cây &amp; Nâng cấp Gen ({ownedCount}/{PLANT_IDS.length})
+            Sổ cây &amp; 8 Gen di truyền ({ownedCount}/{PLANT_IDS.length})
           </h2>
           <p className="text-sm text-[var(--mut)]">
-            Bấm vào thẻ cây đã sở hữu để dùng thẻ trùng nâng gen trội/gen lặn — mọi cấp gen đều giúp cây lớn nhanh hơn.
+            Dùng thẻ trùng nâng cấp 4 gen trội và 4 gen lặn — mỗi cấp đều cộng thêm tốc độ phát triển.
           </p>
         </div>
 
@@ -73,13 +73,12 @@ export const BookView: React.FC<BookViewProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm tên cây..."
+            placeholder="Tìm trong 100 loài..."
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)]"
           />
         </div>
       </div>
 
-      {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl">
           <button
@@ -105,20 +104,12 @@ export const BookView: React.FC<BookViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl">
-          {(
-            [
-              ['all', 'Mọi thẻ'],
-              ['owned', 'Đã có'],
-              ['locked', 'Chưa mở'],
-            ] as const
-          ).map(([k, label]) => (
+          {([['all', 'Mọi thẻ'], ['owned', 'Đã có'], ['locked', 'Chưa mở']] as const).map(([k, label]) => (
             <button
               key={k}
               onClick={() => setOwnedOnly(k)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
-                ownedOnly === k
-                  ? 'bg-[var(--wood)] text-white'
-                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                ownedOnly === k ? 'bg-[var(--wood)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
               {label}
@@ -127,7 +118,6 @@ export const BookView: React.FC<BookViewProps> = ({
         </div>
       </div>
 
-      {/* Card Grid */}
       <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {filteredIds.map((id) => {
           const def = PLANTS[id];
@@ -147,7 +137,7 @@ export const BookView: React.FC<BookViewProps> = ({
                 owned ? 'shadow-[0_3px_0_var(--line)]' : 'border-[var(--line)] opacity-80'
               }`}
             >
-              <div className="h-28 w-full flex items-center justify-center bg-[var(--paper-alt)] rounded-xl p-1.5 relative">
+              <div className="h-28 w-full flex items-center justify-center bg-[var(--paper-alt)] rounded-xl p-1.5">
                 <PlantArt id={id} locked={!owned} className="w-full h-full" />
               </div>
 
@@ -160,22 +150,18 @@ export const BookView: React.FC<BookViewProps> = ({
                     {tier.name}
                   </span>
                   {owned ? (
-                    <span className="text-[var(--mut)] tabular-nums">
-                      Gen {totalLv}/20
-                    </span>
+                    <span className="text-[var(--mut)] tabular-nums">Gen {totalLv}/40</span>
                   ) : (
-                    <span className="text-[var(--mut)]">Chưa mở</span>
+                    <span className="text-[var(--mut)]">{def.days}d</span>
                   )}
                 </div>
                 {owned && (dups > 0 || canUpgradeAny) && (
                   <div
                     className={`text-[11px] font-semibold tabular-nums ${
-                      canUpgradeAny
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-[var(--mut)]'
+                      canUpgradeAny ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--mut)]'
                     }`}
                   >
-                    {canUpgradeAny ? `Nâng cấp được (${dups} thẻ)` : `Thẻ dư: ${dups}`}
+                    {canUpgradeAny ? `Nâng được (${dups} thẻ)` : `Thẻ dư: ${dups}`}
                   </div>
                 )}
               </div>
@@ -186,11 +172,11 @@ export const BookView: React.FC<BookViewProps> = ({
 
       {filteredIds.length === 0 && (
         <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-8 text-center text-sm text-[var(--mut)]">
-          Không tìm thấy cây phù hợp với bộ lọc hiện tại.
+          Không tìm thấy cây phù hợp.
         </div>
       )}
 
-      {/* Detail & Upgrade Modal */}
+      {/* Detail Modal */}
       {selectedId && selDef && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -198,7 +184,7 @@ export const BookView: React.FC<BookViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="pop-bounce w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border-4 bg-[var(--paper)] p-5 shadow-2xl space-y-4"
+            className="pop-bounce w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border-4 bg-[var(--paper)] p-5 shadow-2xl space-y-4"
             style={{ borderColor: selOwned ? TIERS[selDef.tier].color : 'var(--wood)' }}
           >
             <div className="flex items-start justify-between gap-3">
@@ -207,17 +193,14 @@ export const BookView: React.FC<BookViewProps> = ({
                   <h3 className="text-2xl font-extrabold font-display text-[var(--ink)]">
                     {selOwned ? selDef.n : 'Loài cây chưa mở khóa'}
                   </h3>
-                  <span
-                    className="text-sm font-semibold"
-                    style={{ color: TIERS[selDef.tier].color }}
-                  >
+                  <span className="text-sm font-semibold" style={{ color: TIERS[selDef.tier].color }}>
                     {TIERS[selDef.tier].name}
                   </span>
                 </div>
                 <p className="text-xs text-[var(--mut)] tabular-nums">
                   {selOwned
-                    ? `Thời gian trồng gốc: ${selDef.days} ngày · Thực tế hiện tại: ${(selDef.days / getGrowthSpeed(state, selectedId)).toFixed(1)} ngày`
-                    : `Tỉ lệ rơi trong vòng quay: ${TIERS[selDef.tier].rate}%`}
+                    ? `Gốc ${selDef.days} ngày · Thực tế ${(selDef.days / getGrowthSpeed(state, selectedId)).toFixed(1)} ngày`
+                    : `Thời gian trồng ${selDef.days} ngày · Tỉ lệ quay ${TIERS[selDef.tier].rate}%`}
                 </p>
               </div>
               <button
@@ -230,29 +213,23 @@ export const BookView: React.FC<BookViewProps> = ({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-12 items-center">
-              <div className="sm:col-span-5">
+              <div className="sm:col-span-4">
                 <SceneFrame sky={sky} compact>
-                  <PlantArt
-                    id={selectedId}
-                    locked={!selOwned}
-                    sway={selOwned}
-                    className="w-full h-[180px]"
-                  />
+                  <PlantArt id={selectedId} locked={!selOwned} sway={selOwned} className="w-full h-[170px]" />
                 </SceneFrame>
               </div>
 
-              <div className="sm:col-span-7 space-y-2.5 text-sm">
+              <div className="sm:col-span-8 space-y-2.5 text-sm">
                 <p className="text-[var(--ink)] leading-relaxed">{selDef.tip}</p>
                 <div className="text-xs text-[var(--mut)] space-y-1 tabular-nums">
                   <div>
-                    Phân bón hợp:{' '}
+                    Phân hợp:{' '}
                     <strong className="text-[var(--ink)]">
                       {formatRecipe(selDef.mix)} ({MATERIAL_KEYS.map((k) => `${MATERIALS[k].short}${selDef.mix[k]}`).join('-')})
                     </strong>
                   </div>
                   <div>
-                    Giá bán ở Chợ quê:{' '}
-                    <strong className="text-[var(--ink)]">{getSellPrice(state, selectedId)} xu</strong>
+                    Giá bán ở Chợ quê: <strong className="text-[var(--ink)]">{getSellPrice(state, selectedId)} xu</strong>
                   </div>
                   {selOwned && (
                     <div>
@@ -274,7 +251,7 @@ export const BookView: React.FC<BookViewProps> = ({
                       className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-semibold shadow-[0_3px_0_var(--green-dark)] disabled:opacity-45 cursor-pointer"
                     >
                       <Sprout className="w-4 h-4" />
-                      {hasEmptyPlot ? 'Gieo ngay vào ô trống' : 'Vườn đã kín chậu'}
+                      {hasEmptyPlot ? 'Gieo vào ô trống' : 'Vườn đã kín chậu'}
                     </button>
 
                     {selDups > 0 && (
@@ -297,7 +274,7 @@ export const BookView: React.FC<BookViewProps> = ({
                 <div className="flex items-center justify-between">
                   <h4 className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-1.5">
                     <Dna className="w-4 h-4 text-[var(--green)]" />
-                    Đặc tính di truyền (Gen trội &amp; Gen lặn)
+                    8 Đặc tính di truyền (4 trội · 4 lặn)
                   </h4>
                   <span className="text-xs font-bold text-[var(--ink)] tabular-nums">
                     Thẻ trùng hiện có: {selDups}
@@ -330,7 +307,7 @@ export const BookView: React.FC<BookViewProps> = ({
                             </span>
                           </div>
                           <p className="text-xs text-[var(--mut)]">
-                            Mỗi cấp: {tr.effectPerLevel} (kèm +3% tốc độ lớn).
+                            {tr.effectPerLevel} (+2.5% tốc độ lớn).
                           </p>
                           <div className="flex gap-1 pt-0.5">
                             {[0, 1, 2, 3, 4].map((step) => (
@@ -349,7 +326,7 @@ export const BookView: React.FC<BookViewProps> = ({
                           disabled={!canUp}
                           className="btn-tactile w-full py-1.5 rounded-lg bg-[var(--green)] text-white text-xs font-semibold shadow-[0_2px_0_var(--green-dark)] disabled:opacity-40 cursor-pointer tabular-nums"
                         >
-                          {isMax ? 'Đã đạt tối đa' : `Nâng cấp (${need} thẻ trùng)`}
+                          {isMax ? 'Đã đạt tối đa' : `Nâng cấp (${need} thẻ)`}
                         </button>
                       </div>
                     );

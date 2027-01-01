@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Dna, Sparkles } from 'lucide-react';
+import { BookOpen, Dna, Sparkles } from 'lucide-react';
 import { BREED_COST, BREED_RECIPES, PLANTS, TIERS, TRAITS } from '../game/data';
 import { findRecipeForParents, getTraitLevels } from '../game/engine';
-import type { GameState } from '../game/types';
+import type { GameState, ViewKey } from '../game/types';
 import { CoinIcon, DropIcon } from './Icons';
 import { PlantArt } from './SceneFrame';
 
@@ -15,12 +15,14 @@ interface GeneLabViewProps {
     bonusTraitUp?: number;
   } | null;
   onBreed: (parentA: string, parentB: string) => void;
+  onNavigate?: (view: ViewKey) => void;
 }
 
 export const GeneLabView: React.FC<GeneLabViewProps> = ({
   state,
   lastBreed,
   onBreed,
+  onNavigate,
 }) => {
   const ownedIds = Object.keys(state.lv).sort(
     (a, b) => PLANTS[b].tier - PLANTS[a].tier || PLANTS[a].n.localeCompare(PLANTS[b].n, 'vi')
@@ -40,11 +42,22 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-extrabold text-[var(--ink)]">Phòng di truyền &amp; Lai giống</h2>
-        <p className="text-sm text-[var(--mut)]">
-          Kết hợp 2 loài cây bạn đã sở hữu để khám phá giống lai đặc biệt hoặc nhận thẻ đột biến bậc cao hơn.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-extrabold text-[var(--ink)]">Phòng di truyền &amp; Lai giống</h2>
+          <p className="text-sm text-[var(--mut)]">
+            Kết hợp 2 loài cây đã sở hữu để khám phá {BREED_RECIPES.length} công thức lai đặc biệt và di truyền {TRAITS.length} đặc tính gen.
+          </p>
+        </div>
+        {onNavigate && (
+          <button
+            onClick={() => onNavigate('guide')}
+            className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] text-xs font-bold text-[var(--ink)] shadow-[0_2px_0_var(--line)] cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4 text-[var(--green)]" />
+            Sổ tay chăm sóc
+          </button>
+        )}
       </div>
 
       {/* Genetics Explanation Strip */}
@@ -105,7 +118,7 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
               </div>
             ) : (
               <div className="text-xs text-[var(--mut)] tabular-nums">
-                Bậc dự kiến: ~{TIERS[Math.round(avgTier)].name} (25% đột biến lên bậc cao)
+                Bậc dự kiến: ~{TIERS[Math.round(avgTier)].name} ({25 + Math.max(lvA[7], lvB[7]) * 5}% đột biến lên bậc cao)
               </div>
             )}
             <div className="flex items-center gap-3 text-xs font-semibold text-[var(--ink)] tabular-nums">
@@ -189,7 +202,7 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
             Sổ công thức lai ({state.discoveredRecipes.length}/{BREED_RECIPES.length})
           </h3>
           <span className="text-xs text-[var(--mut)]">
-            Mỗi lần lai đúng công thức nhận +12 tinh chất và 2 thẻ trùng (nếu đã có)
+            Đúng công thức nhận +15 tinh chất và 2 thẻ trùng (nếu đã có) · Gen Bất tử di truyền (h) tăng tỉ lệ thừa hưởng
           </span>
         </div>
 

@@ -1,8 +1,8 @@
 import React from 'react';
-import { Check, Sprout, TrendingUp } from 'lucide-react';
-import { PLANTS, RESOURCE_NAMES, TIERS } from '../game/data';
+import { BookOpen, Check, Sprout, TrendingUp } from 'lucide-react';
+import { CARE_BOOKS, PLANTS, RESOURCE_NAMES, TIERS } from '../game/data';
 import { getDailyHotCrops, getSellPrice } from '../game/engine';
-import type { GameState, MarketOrder, ResourceKey, ViewKey } from '../game/types';
+import type { CareBookDef, GameState, MarketOrder, ResourceKey, ViewKey } from '../game/types';
 import { CoinIcon, ResourceIcon } from './Icons';
 import { PlantArt } from './SceneFrame';
 
@@ -10,6 +10,7 @@ interface MarketViewProps {
   state: GameState;
   onSell: (plantId: string, qty: number) => void;
   onFulfillOrder: (orderId: string) => void;
+  onBuyBook: (book: CareBookDef) => void;
   onNavigate: (view: ViewKey) => void;
 }
 
@@ -17,6 +18,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
   state,
   onSell,
   onFulfillOrder,
+  onBuyBook,
   onNavigate,
 }) => {
   const hotCrops = getDailyHotCrops(state.day);
@@ -30,9 +32,69 @@ export const MarketView: React.FC<MarketViewProps> = ({
       <div>
         <h2 className="text-2xl font-extrabold text-[var(--ink)]">Chợ quê</h2>
         <p className="text-sm text-[var(--mut)]">
-          Bán nông sản đã thu hoạch để nhận xu, nước, nguyên liệu ủ phân, tinh chất và cơ hội rớt vé quay.
+          Bán nông sản, giao đơn hàng thương lái và mua sách hướng dẫn chăm sóc 100 loài cây.
         </p>
       </div>
+
+      {/* Care Guide Book Stall */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-[var(--ink)] flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-[var(--green)]" />
+            Sạp sách hướng dẫn chăm sóc cây
+          </h3>
+          {Object.values(state.books).some(Boolean) && (
+            <button
+              onClick={() => onNavigate('guide')}
+              className="text-xs font-semibold text-[var(--green)] hover:underline cursor-pointer"
+            >
+              Mở tủ sách đã mua →
+            </button>
+          )}
+        </div>
+
+        <div className="grid gap-3.5 md:grid-cols-3">
+          {CARE_BOOKS.map((book) => {
+            const owned = Boolean(state.books[book.id]);
+            const canBuy = state.coin >= book.price;
+            return (
+              <div
+                key={book.id}
+                className={`rounded-2xl bg-[var(--paper)] border p-4 shadow-[0_3px_0_var(--line)] flex flex-col justify-between gap-3 ${
+                  owned ? 'border-emerald-500/50' : 'border-[var(--line)]'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[var(--mut)]">{book.subtitle}</div>
+                  <h4 className="font-display font-bold text-base text-[var(--ink)] leading-tight">
+                    {book.title}
+                  </h4>
+                  <p className="text-xs text-[var(--mut)] leading-relaxed">{book.desc}</p>
+                </div>
+
+                {owned ? (
+                  <button
+                    onClick={() => onNavigate('guide')}
+                    className="btn-tactile w-full py-2 rounded-xl bg-[var(--paper-alt)] border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    Đã sở hữu · Đọc ngay
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => onBuyBook(book)}
+                    disabled={!canBuy}
+                    className="btn-tactile w-full py-2 rounded-xl bg-amber-500 text-white text-xs font-bold shadow-[0_3px_0_#b45309] disabled:opacity-45 cursor-pointer inline-flex items-center justify-center gap-1.5 tabular-nums"
+                  >
+                    <CoinIcon className="w-3.5 h-3.5" />
+                    Mua sách ({book.price} xu)
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Daily Hot Crops */}
       <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-4 sm:p-5 space-y-3">
@@ -109,10 +171,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
                       const have = state.inv[n.id] || 0;
                       const enough = have >= n.qty;
                       return (
-                        <div
-                          key={n.id}
-                          className="flex items-center justify-between text-xs tabular-nums"
-                        >
+                        <div key={n.id} className="flex items-center justify-between text-xs tabular-nums">
                           <span className="text-[var(--ink)] font-medium">{PLANTS[n.id]?.n}</span>
                           <span className={enough ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-[var(--mut)]'}>
                             {have}/{n.qty}

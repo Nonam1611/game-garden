@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Clock, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import type { GameState } from '../game/types';
+import { McpConnectPanel } from './McpConnectPanel';
 
 interface HelpViewProps {
   state: GameState;
+  user?: FirebaseUser | null;
   onToggleFast: () => void;
   onSkipHours: (hours: number) => void;
   onToggleTheme: () => void;
@@ -13,6 +16,7 @@ interface HelpViewProps {
 
 export const HelpView: React.FC<HelpViewProps> = ({
   state,
+  user,
   onToggleFast,
   onSkipHours,
   onToggleTheme,
@@ -36,7 +40,7 @@ export const HelpView: React.FC<HelpViewProps> = ({
       <div>
         <h2 className="text-2xl font-extrabold text-[var(--ink)]">Hướng dẫn &amp; Cài đặt</h2>
         <p className="text-sm text-[var(--mut)]">
-          Tất cả tiến trình vườn cây, thẻ sưu tầm và xu được lưu tự động trên trình duyệt của bạn.
+          Tiến trình được lưu tự động trên máy, và có thể đăng nhập Google để đồng bộ đám mây theo tài khoản riêng.
         </p>
       </div>
 
@@ -45,19 +49,22 @@ export const HelpView: React.FC<HelpViewProps> = ({
         <h3 className="font-display font-bold text-lg">Cách chơi nhanh</h3>
         <ol className="list-decimal list-inside space-y-2 text-[var(--mut)]">
           <li>
-            <strong className="text-[var(--ink)]">Trồng &amp; chăm cây:</strong> Gieo hạt ở Khu vườn, giữ độ ẩm đất từ 30% đến 90%. Thời tiết mô phỏng đổi mỗi 6 giờ (Mưa tự tưới, Nắng gắt bốc hơi nhanh).
+            <strong className="text-[var(--ink)]">Trồng, chăm &amp; treo máy AFK:</strong> Gieo hạt ở Khu vườn, giữ độ ẩm đất 30%–90%. Cây cấp càng cao lớn càng lâu. Bật chế độ treo máy để tự tưới, tự thu hoạch và tự gieo lại khi bạn rời màn hình.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Trộn &amp; ủ phân NPK:</strong> Ghép đúng 4 phần cỏ vụn (N), bột xương (P), vỏ chuối (K) hợp từng loài để cây lớn vọt +1 ngày. Có thể dùng Phân vạn năng mua ở Cửa hàng.
+            <strong className="text-[var(--ink)]">Sách hướng dẫn &amp; trộn phân NPK:</strong> Mua 3 tập sách chăm cây ở Chợ quê để tra cứu lịch tưới, dự báo thời tiết 24h, công thức phân NPK của đủ 100 loài cây và bí kíp lai giống.
           </li>
           <li>
             <strong className="text-[var(--ink)]">Thu hoạch &amp; bán ở Chợ quê:</strong> Cây chín thu hoạch được nông sản và tặng kèm vé quay. Chợ quê có 3 món giá cao (+35%) và 3 đơn hàng thương lái mỗi ngày.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Quay thẻ &amp; nâng gen:</strong> Dùng vé quay trong 6 cấp độ (Thường → Thần thoại). Thẻ trùng dùng nâng 4 đặc tính gen trội và gen lặn trong Sổ cây, giúp cây lớn nhanh hơn, chịu hạn tốt hơn và bán giá cao hơn.
+            <strong className="text-[var(--ink)]">Quay thẻ &amp; 8 đặc tính gen:</strong> Quay thẻ qua 6 cấp độ (Thường → Thần thoại). Thẻ trùng dùng nâng 4 gen trội và 4 gen lặn trong Sổ cây, giúp tăng tốc lớn, kháng bệnh, quang hợp mạnh và thu hoạch vàng.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Lai giống:</strong> Ghép 2 loài cây trong Phòng di truyền để mở khóa các công thức bí ẩn và nhận thẻ đột biến bậc cao.
+            <strong className="text-[var(--ink)]">Lai giống &amp; 30 công thức ẩn:</strong> Ghép 2 loài cây trong Phòng di truyền để mở khóa giống hiếm và thừa hưởng gen từ bố mẹ (gen h tăng tỉ lệ di truyền và đột biến).
+          </li>
+          <li>
+            <strong className="text-[var(--ink)]">Nhiệm vụ ngày, tuần &amp; 50 thành tựu:</strong> Hoàn thành nhiệm vụ và nhận thưởng 50 thành tựu tự động nâng độ khó mỗi khi vượt mốc.
           </li>
         </ol>
       </section>
@@ -129,6 +136,9 @@ export const HelpView: React.FC<HelpViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* MCP & OAuth 2.1 Setup for ChatGPT and Claude */}
+      <McpConnectPanel user={user} state={state} />
     </div>
   );
 };

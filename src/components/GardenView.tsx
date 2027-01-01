@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Droplets, Heart, Plus, Scissors, Sprout, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Droplets, Heart, Pause, Play, Plus, Scissors, Sprout, Trash2 } from 'lucide-react';
 import {
   MATERIALS,
   MATERIAL_KEYS,
@@ -14,8 +14,9 @@ import {
   getGrowthSpeed,
   getSkyMode,
   getTraitLevels,
+  getWeatherAt,
 } from '../game/engine';
-import type { GameState } from '../game/types';
+import type { AfkState, GameState, ViewKey } from '../game/types';
 import { BoostIcon, CoinIcon, DropIcon, UniversalBagIcon } from './Icons';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
@@ -26,6 +27,8 @@ interface GardenViewProps {
   onWaterAll: () => void;
   onHarvestAll: () => void;
   onUnlockPlot: () => void;
+  onUpdateAfk: (patch: Partial<AfkState>) => void;
+  onNavigate: (view: ViewKey) => void;
 }
 
 export const GardenView: React.FC<GardenViewProps> = ({
@@ -35,8 +38,11 @@ export const GardenView: React.FC<GardenViewProps> = ({
   onWaterAll,
   onHarvestAll,
   onUnlockPlot,
+  onUpdateAfk,
+  onNavigate,
 }) => {
   const sky = getSkyMode(state.t);
+  const weather = getWeatherAt(state.t);
   const nextUnlockCost = PLOT_UNLOCK_COSTS[state.plots.length] || 0;
   const ripeCount = state.plots.filter((p) => p && p.health > 0 && p.growth >= PLANTS[p.id].days).length;
   const thirstyCount = state.plots.filter(
@@ -49,7 +55,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
         <div>
           <h2 className="text-2xl font-extrabold text-[var(--ink)]">Khu vườn của bạn</h2>
           <p className="text-sm text-[var(--mut)]">
-            Giữ độ ẩm đất từ 30% đến 90% để cây khỏe mạnh và lớn nhanh tối đa.
+            Giữ độ ẩm 30–90% để cây khỏe mạnh. Cây cấp càng cao thời gian lớn càng lâu nhưng giá bán càng cao.
           </p>
         </div>
 
@@ -86,6 +92,80 @@ export const GardenView: React.FC<GardenViewProps> = ({
         </div>
       </div>
 
+      {/* AFK / Idle Mode Bar */}
+      <section
+        className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4 ${
+          state.afk.enabled
+            ? 'bg-emerald-500/10 border-emerald-500/45'
+            : 'bg-[var(--paper)] border-[var(--line)]'
+        }`}
+      >
+        <div className="space-y-1">
+          <div className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-2">
+            {state.afk.enabled ? 'Chế độ treo máy đang bật' : 'Chế độ treo máy (AFK)'}
+          </div>
+          <p className="text-xs text-[var(--mut)]">
+            Tự động chăm vườn ngay cả khi bạn thu nhỏ hoặc tắt trình duyệt (dùng nước từ bể).
+          </p>
+          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-[var(--ink)]">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={state.afk.autoWater}
+                onChange={(e) => onUpdateAfk({ autoWater: e.target.checked })}
+                className="accent-[var(--green)]"
+              />
+              Tự tưới (&lt;35%)
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={state.afk.autoHarvest}
+                onChange={(e) => onUpdateAfk({ autoHarvest: e.target.checked })}
+                className="accent-[var(--green)]"
+              />
+              Tự thu hoạch
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={state.afk.autoReplant}
+                disabled={!state.afk.autoHarvest}
+                onChange={(e) => onUpdateAfk({ autoReplant: e.target.checked })}
+                className="accent-[var(--green)]"
+              />
+              Tự gieo lại cùng loài
+            </label>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => onNavigate('guide')}
+            className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] cursor-pointer whitespace-nowrap"
+          >
+            <BookOpen className="w-4 h-4" />
+            Sách chăm cây
+          </button>
+          <button
+            onClick={() =>
+              onUpdateAfk({
+                enabled: !state.afk.enabled,
+                startedAt: !state.afk.enabled ? Date.now() : 0,
+              })
+            }
+            className={`btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold cursor-pointer whitespace-nowrap ${
+              state.afk.enabled
+                ? 'bg-amber-500 text-white shadow-[0_3px_0_#b45309]'
+                : 'bg-[var(--green)] text-white shadow-[0_3px_0_var(--green-dark)]'
+            }`}
+          >
+            {state.afk.enabled ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            {state.afk.enabled ? 'Tắt treo máy' : 'Bật treo máy'}
+          </button>
+        </div>
+      </section>
+
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         {state.plots.map((plot, idx) => {
           if (!plot) {
@@ -111,6 +191,8 @@ export const GardenView: React.FC<GardenViewProps> = ({
           const pct = Math.min(100, Math.round((plot.growth / def.days) * 100));
           const ripe = plot.growth >= def.days && plot.health > 0;
           const dead = plot.health <= 0;
+          const speed = getGrowthSpeed(state, plot.id, weather);
+          const remDays = Math.max(0, (def.days - plot.growth) / speed);
           const status = dead
             ? { label: 'Đã héo', cls: 'text-rose-700 dark:text-rose-400' }
             : ripe
@@ -119,17 +201,14 @@ export const GardenView: React.FC<GardenViewProps> = ({
                 ? { label: 'Đang khát nước', cls: 'text-amber-700 dark:text-amber-400 font-semibold' }
                 : plot.moist > 90
                   ? { label: 'Đang úng nước', cls: 'text-sky-700 dark:text-sky-400 font-semibold' }
-                  : { label: 'Đang phát triển', cls: 'text-[var(--mut)]' };
+                  : { label: `Còn ~${remDays.toFixed(1)} ngày`, cls: 'text-[var(--mut)]' };
 
           return (
             <div
               key={`plot-${idx}`}
               className="rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_5px_0_var(--wood-dark)] p-2.5 flex flex-col gap-2.5"
             >
-              <button
-                onClick={() => onSelectPlot(idx)}
-                className="block w-full text-left cursor-pointer group"
-              >
+              <button onClick={() => onSelectPlot(idx)} className="block w-full text-left cursor-pointer group">
                 <SceneFrame sky={sky} compact className="transition-transform group-hover:scale-[1.01]">
                   <PlantArt
                     id={plot.id}
@@ -144,9 +223,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
 
               <div className="px-1.5 space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-display font-bold text-lg text-[var(--ink)] truncate">
-                    {def.n}
-                  </h3>
+                  <h3 className="font-display font-bold text-lg text-[var(--ink)] truncate">{def.n}</h3>
                   <span className="text-xs font-semibold shrink-0" style={{ color: tier.color }}>
                     {tier.name}
                   </span>
@@ -169,11 +246,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
                   <div className="h-2 rounded-full bg-[var(--line)] overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        plot.moist < 30
-                          ? 'bg-amber-500'
-                          : plot.moist > 90
-                            ? 'bg-indigo-500'
-                            : 'bg-sky-500'
+                        plot.moist < 30 ? 'bg-amber-500' : plot.moist > 90 ? 'bg-indigo-500' : 'bg-sky-500'
                       }`}
                       style={{ width: `${Math.min(100, Math.max(0, plot.moist))}%` }}
                     />
@@ -229,24 +302,19 @@ export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h2 className="text-2xl font-extrabold text-[var(--ink)]">
-              Chọn hạt giống — Ô #{plotIndex + 1}
-            </h2>
+            <h2 className="text-2xl font-extrabold text-[var(--ink)]">Chọn hạt giống — Ô #{plotIndex + 1}</h2>
             <p className="text-xs text-[var(--mut)]">
-              Các giống bạn đã mở khóa thẻ đều trồng được không giới hạn.
+              Cây cấp càng cao phát triển càng lâu nhưng bán được rất nhiều xu &amp; tinh chất.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Tier Filter Tabs */}
       <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl w-fit">
         <button
           onClick={() => setTierFilter(-1)}
           className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-            tierFilter === -1
-              ? 'bg-[var(--green)] text-white'
-              : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            tierFilter === -1 ? 'bg-[var(--green)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
           }`}
         >
           Tất cả ({Object.keys(state.lv).length})
@@ -259,9 +327,7 @@ export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
               key={t.index}
               onClick={() => setTierFilter(t.index)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                tierFilter === t.index
-                  ? 'text-white'
-                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                tierFilter === t.index ? 'text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
               style={tierFilter === t.index ? { backgroundColor: t.color } : undefined}
             >
@@ -290,9 +356,7 @@ export const SeedPickerView: React.FC<SeedPickerViewProps> = ({
                 </SceneFrame>
                 <div className="px-1 pt-2 space-y-1">
                   <div className="flex items-baseline justify-between gap-1">
-                    <h3 className="font-display font-bold text-base text-[var(--ink)] truncate">
-                      {def.n}
-                    </h3>
+                    <h3 className="font-display font-bold text-base text-[var(--ink)] truncate">{def.n}</h3>
                     <span className="text-[11px] font-semibold shrink-0" style={{ color: tier.color }}>
                       {tier.name}
                     </span>
@@ -360,11 +424,12 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
   const def = PLANTS[plot.id];
   const tier = TIERS[def.tier];
   const sky = getSkyMode(state.t);
+  const weather = getWeatherAt(state.t);
   const pct = Math.min(100, Math.round((plot.growth / def.days) * 100));
   const ripe = plot.growth >= def.days && plot.health > 0;
   const dead = plot.health <= 0;
   const levels = getTraitLevels(state, plot.id);
-  const speed = getGrowthSpeed(state, plot.id);
+  const speed = getGrowthSpeed(state, plot.id, weather);
   const canFeedToday = state.t - plot.fed >= 24;
   const hoursUntilFeed = Math.max(0, Math.ceil(24 - (state.t - plot.fed)));
   const remainingDays = Math.max(0, (def.days - plot.growth) / speed);
@@ -396,15 +461,14 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
               {tier.name}
             </span>
           </div>
-          <p className="text-xs text-[var(--mut)]">
-            Ô đất #{plotIndex + 1} · Tốc độ gen {Math.round(speed * 100)}%
+          <p className="text-xs text-[var(--mut)] tabular-nums">
+            Ô #{plotIndex + 1} · Tốc độ gen {Math.round(speed * 100)}%
             {!ripe && !dead && ` · Dự kiến còn ${remainingDays.toFixed(1)} ngày`}
           </p>
         </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12 items-start">
-        {/* Plant Portrait */}
         <div className="lg:col-span-6 rounded-2xl border-4 border-[var(--wood)] bg-[var(--paper)] shadow-[0_6px_0_var(--wood-dark)] p-3">
           <SceneFrame sky={sky} className="min-h-[300px] sm:min-h-[360px] flex items-end justify-center">
             <PlantArt
@@ -418,10 +482,8 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
           </SceneFrame>
         </div>
 
-        {/* Care Panel */}
         <div className="lg:col-span-6 space-y-4">
           <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-4">
-            {/* Growth */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-[var(--ink)]">Tiến độ sinh trưởng</span>
@@ -437,7 +499,6 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
               </div>
             </div>
 
-            {/* Moisture */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-[var(--ink)]">Độ ẩm đất</span>
@@ -448,18 +509,13 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
               <div className="h-3.5 rounded-full bg-[var(--line)] overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    plot.moist < 30
-                      ? 'bg-amber-500'
-                      : plot.moist > 90
-                        ? 'bg-indigo-500'
-                        : 'bg-sky-500'
+                    plot.moist < 30 ? 'bg-amber-500' : plot.moist > 90 ? 'bg-indigo-500' : 'bg-sky-500'
                   }`}
                   style={{ width: `${Math.min(100, Math.max(0, plot.moist))}%` }}
                 />
               </div>
             </div>
 
-            {/* Health */}
             <div className="flex items-center justify-between text-sm pt-1">
               <span className="font-semibold text-[var(--ink)]">Sức khỏe</span>
               <div className="flex items-center gap-1">
@@ -470,9 +526,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
                     <Heart
                       key={n}
                       className={`w-4 h-4 ${
-                        n <= Math.ceil(plot.health)
-                          ? 'text-rose-500 fill-rose-500'
-                          : 'text-[var(--line)]'
+                        n <= Math.ceil(plot.health) ? 'text-rose-500 fill-rose-500' : 'text-[var(--line)]'
                       }`}
                     />
                   ))
@@ -480,7 +534,6 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
               </div>
             </div>
 
-            {/* Primary Actions */}
             <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[var(--line)]">
               {ripe && !dead ? (
                 <button
@@ -497,7 +550,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
                   className="btn-tactile flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 text-white text-sm font-semibold shadow-[0_4px_0_#0369a1] disabled:opacity-45 cursor-pointer"
                 >
                   <DropIcon className="w-4 h-4" />
-                  Tưới nước (+30%)
+                  Tưới nước
                 </button>
               )}
 
@@ -524,7 +577,6 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
             </div>
           </div>
 
-          {/* Composting Section */}
           <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="font-display font-bold text-lg text-[var(--ink)]">Bón phân</h3>
@@ -534,7 +586,17 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
             </div>
 
             <p className="text-xs text-[var(--mut)]">
-              Công thức hợp nhất: <strong className="text-[var(--ink)]">{formatRecipe(def.mix)}</strong>. {def.tip}
+              {state.books.npk_compost ? (
+                <>
+                  Công thức chuẩn (theo sách):{' '}
+                  <strong className="text-[var(--ink)]">
+                    {formatRecipe(def.mix)} ({MATERIAL_KEYS.map((k) => `${MATERIALS[k].short}${def.mix[k]}`).join('-')})
+                  </strong>
+                  . {def.tip}
+                </>
+              ) : (
+                <>Công thức gợi ý: <strong className="text-[var(--ink)]">{formatRecipe(def.mix)}</strong>. {def.tip}</>
+              )}
             </p>
 
             <div className="flex flex-wrap gap-2">
@@ -578,18 +640,17 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
             </div>
           </div>
 
-          {/* Active Gene Summary */}
           <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[var(--mut)] space-x-3">
+            <div className="text-xs text-[var(--mut)] flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
               {TRAITS.map((tr) => (
-                <span key={tr.index} className="inline-block tabular-nums">
-                  <strong className="text-[var(--ink)]">{tr.name}</strong> Cấp {levels[tr.index]}/5
+                <span key={tr.index}>
+                  <strong className="text-[var(--ink)]">{tr.code}</strong> {levels[tr.index]}/5
                 </span>
               ))}
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mut)] tabular-nums">
               <CoinIcon className="w-4 h-4" />
-              Giá cơ bản {TIERS[def.tier].basePrice} xu
+              Giá gốc {TIERS[def.tier].basePrice} xu
             </span>
           </div>
         </div>

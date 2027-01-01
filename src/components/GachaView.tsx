@@ -100,7 +100,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           <div className="lg:col-span-7 space-y-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 text-xs text-[var(--mut)] font-medium">
-                <span>{bannerMode === 'featured' ? 'Tăng gấp đôi tỉ lệ trong bậc' : 'Toàn bộ 50 loài cây'}</span>
+                <span>{bannerMode === 'featured' ? 'Tăng gấp đôi tỉ lệ trong bậc' : `Toàn bộ ${PLANT_IDS.length} loài cây`}</span>
                 <span aria-hidden="true">·</span>
                 <span style={{ color: featuredTier.color }} className="font-semibold">
                   {bannerMode === 'featured' ? featuredTier.name : '6 cấp độ'}
