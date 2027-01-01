@@ -76,7 +76,16 @@ import { auth, googleProvider, testFirestoreConnection } from './firebase';
 import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
 import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
-import { getBatchLevelUpCost, getPlantLevel, MAX_BATTLE_DECK, MAX_PLANT_LEVEL } from './game/battle';
+import {
+  getBatchLevelUpCost,
+  getPlantLevel,
+  getPlantSkillLevels,
+  getSkillUpgradeCost,
+  MAX_BATTLE_DECK,
+  MAX_PLANT_LEVEL,
+  MAX_SKILL_LEVEL,
+  SKILL_KINDS,
+} from './game/battle';
 import {
   CHECKIN_REWARDS,
   COLLECTOR_NAMES,
@@ -89,6 +98,7 @@ import {
   PLANTS,
   PLOT_UNLOCK_COSTS,
   RESOURCE_NAMES,
+  SKILL_MATS,
   SPECIAL_MATS,
   THREATS,
   TIERS,
@@ -149,6 +159,8 @@ import type {
   RestorationZoneDef,
   SeedListing,
   ShopItem,
+  SkillLevels,
+  SkillMaterialKey,
   SpecialMaterialKey,
   TraitLevels,
   ViewKey,
@@ -1225,6 +1237,22 @@ export default function App() {
       next = addResource(next, 'ether_dew', 1);
       matDrops.push(SPECIAL_MATS.ether_dew.name);
     }
+    // Chance to drop new Skill Upgrade Materials when harvesting
+    if (Math.random() * 100 < Math.min(60, 26 + plantTier * 6)) {
+      const skPool: SkillMaterialKey[] = [
+        'skill_special_orb',
+        'skill_active_blade',
+        'skill_passive_root',
+        'skill_support_dew',
+      ];
+      const skDrop = skPool[Math.floor(Math.random() * skPool.length)];
+      next = addResource(next, skDrop, 1);
+      matDrops.push(SKILL_MATS[skDrop].name);
+    }
+    if (plantTier >= 2 && Math.random() * 100 < Math.min(35, 10 + plantTier * 5)) {
+      next = addResource(next, 'skill_codex', 1);
+      matDrops.push(SKILL_MATS.skill_codex.name);
+    }
 
     const goldMsg = isGolden ? ` Thu hoạch vàng (+${goldCoin} xu, +${goldEss} tinh chất)!` : '';
     const matMsg = matDrops.length > 0 ? ` Rớt thêm: ${matDrops.join(', ')}.` : '';
@@ -1808,6 +1836,30 @@ export default function App() {
       sfx('click');
       markDirty();
       return { ...prev, battleDeck: [...cur, plantId] };
+    });
+  };
+
+  const handleUpgradeSkill = (plantId: string, skillIdx: number) => {
+    setState((prev) => {
+      const def = PLANTS[plantId];
+      if (!def || !prev.lv[plantId] || skillIdx < 0 || skillIdx > 3) return prev;
+      const curLvs = [...getPlantSkillLevels(prev, plantId)] as SkillLevels;
+      const curLv = curLvs[skillIdx];
+      if (curLv >= MAX_SKILL_LEVEL) return prev;
+      const kind = SKILL_KINDS[skillIdx];
+      const cost = getSkillUpgradeCost(kind, curLv);
+      if (!cost || !hasEnoughCost(prev, cost)) return prev;
+
+      let next: GameState = { ...prev };
+      for (const [rk, qty] of Object.entries(cost) as Array<[ResourceKey, number]>) {
+        if (qty > 0) next = addResource(next, rk, -qty);
+      }
+      curLvs[skillIdx] = curLv + 1;
+      next.skillLv = { ...(next.skillLv || {}), [plantId]: curLvs };
+      sfx('upgrade');
+      notify(`Đã nâng cấp kĩ năng ${def.n} lên Lv.${curLv + 1}/${MAX_SKILL_LEVEL}!`);
+      markDirty();
+      return next;
     });
   };
 
@@ -2775,6 +2827,7 @@ export default function App() {
             state={state}
             onUpgradeTrait={handleUpgradeTrait}
             onUpgradeLevel={handleUpgradePlantLevel}
+            onUpgradeSkill={handleUpgradeSkill}
             onRecycleDup={handleRecycleDup}
             onQuickSow={handleQuickSowFromBook}
             onCraftShards={handleCraftShards}
@@ -2833,6 +2886,7 @@ export default function App() {
           <BattlePrepView
             state={state}
             onToggleDeck={handleToggleBattleDeck}
+            onUpgradeSkill={handleUpgradeSkill}
             onNavigate={navigate}
           />
         )}

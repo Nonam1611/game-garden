@@ -207,5 +207,41 @@ export const ResourceIcon: React.FC<{ type: ResourceKey; className?: string }> =
       return <FertilizerBagIcon color="#d97706" label="VL" className={className} />;
     case 'organic_prime':
       return <FertilizerBagIcon color="#65a30d" label="HC" className={className} />;
+    case 'skill_special_orb':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="#f59e0b" stroke="#92400e" strokeWidth="1.4" />
+          <path d="M12 5.5l1.9 4.2l4.6.4l-3.5 3l1 4.5L12 15.2l-4 2.4l1-4.5l-3.5-3l4.6-.4z" fill="#fef3c7" />
+        </svg>
+      );
+    case 'skill_active_blade':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <polygon points="12,2.5 21,12 12,21.5 3,12" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.4" />
+          <path d="M8.5 15.5L15.5 8.5M12.5 8.5h3v3" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </svg>
+      );
+    case 'skill_passive_root':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path d="M12 2.8l7.5 3.6v6.1c0 4.6-3.1 7.6-7.5 9c-4.4-1.4-7.5-4.4-7.5-9V6.4z" fill="#16a34a" stroke="#14532d" strokeWidth="1.4" />
+          <path d="M12 7.5v8.5M12 11.5c1.8-1.6 3.5-1.6 4.2-.8M12 13.5c-1.8-1.6-3.5-1.6-4.2-.8" stroke="#dcfce7" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+        </svg>
+      );
+    case 'skill_support_dew':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path d="M12 3c4.2 5.2 6.8 8.3 6.8 11.7a6.8 6.8 0 01-13.6 0C5.2 11.3 7.8 8.2 12 3z" fill="#0ea5e9" stroke="#0c4a6e" strokeWidth="1.4" />
+          <path d="M12 11.5v5.5M9.2 14.2h5.6" stroke="#e0f2fe" strokeWidth="1.9" strokeLinecap="round" />
+        </svg>
+      );
+    case 'skill_codex':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect x="4.5" y="3" width="15" height="18" rx="2.2" fill="#7c3aed" stroke="#4c1d95" strokeWidth="1.4" />
+          <rect x="7" y="6" width="10" height="12" rx="1" fill="#ede9fe" opacity="0.9" />
+          <path d="M9 10h6M9 13h6M9 16h3.5" stroke="#5b21b6" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
   }
 };

@@ -4,6 +4,13 @@ export type MutationItemKey = 'moon_dust' | 'crystal_dew' | 'ancient_compost';
 
 export type SpecialMaterialKey = 'star_sap' | 'chrono_shard' | 'ether_dew' | 'mineral_dust';
 
+export type SkillMaterialKey =
+  | 'skill_special_orb'
+  | 'skill_active_blade'
+  | 'skill_passive_root'
+  | 'skill_support_dew'
+  | 'skill_codex';
+
 export type FertilizerKey = 'chem_fast' | 'bio_shield' | 'mineral_gold' | 'organic_prime';
 
 export type ResourceKey =
@@ -16,6 +23,7 @@ export type ResourceKey =
   | MaterialKey
   | MutationItemKey
   | SpecialMaterialKey
+  | SkillMaterialKey
   | FertilizerKey;
 
 export type WeatherKey =
@@ -518,17 +526,27 @@ export interface BattleStats {
   power: number;
 }
 
+export type SkillLevels = [number, number, number, number]; // Lv 1..10 for [special, active, passive, support]
+
 export interface BattleStageDef {
   id: string;
-  index: number;
+  index: number; // 1..100
+  chapter: number; // 1..10
   name: string;
   biome: string;
-  recommendedPower: number;
+  isBoss?: boolean;
   turnsLimit: number;
   enemies: string[]; // plantIds
-  enemyLevel: number;
   ruleText: string;
   previewRewards: Partial<Record<ResourceKey, number>>;
+  colorFrom: string;
+  colorTo: string;
+}
+
+export interface BattleChapterDef {
+  index: number; // 1..10
+  name: string;
+  subtitle: string;
   colorFrom: string;
   colorTo: string;
 }
@@ -595,4 +613,6 @@ export interface GameState {
   // Plant Leveling (Max 100) & Battle Mode Prep (Phase 2)
   plantLv: Record<string, number>;
   battleDeck: string[];
+  skillMats: Record<SkillMaterialKey, number>;
+  skillLv: Record<string, SkillLevels>;
 }

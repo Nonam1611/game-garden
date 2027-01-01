@@ -25,7 +25,7 @@ const UI_ROUTES: Array<{ view: ViewKey; label: string; group: string; summary: s
   { view: 'garden', label: 'Khu vườn', group: 'Điều hướng chính', summary: 'Tối đa 12 luống đất trồng trực tiếp, tự tưới thông minh, tương thích thời tiết và sinh vật hỗ trợ.' },
   { view: 'gacha', label: 'Quay thẻ', group: 'Điều hướng chính', summary: 'Quay thẻ 300 loài cây qua 7 cấp độ hiếm (Thường → Vĩnh Hằng) và rơi mảnh ghép (4 mảnh = 1 thẻ).' },
   { view: 'book', label: 'Sổ cây', group: 'Điều hướng chính', summary: 'Bộ sưu tập 300 loài cây, nâng cấp Level 100, 8 gen (40/40), đột phá 3 bậc và tiến hoá 5 sao.' },
-  { view: 'battle', label: 'Chinh chiến', group: 'Hoạt động phụ', summary: 'Chuẩn bị đội hình 3 thẻ bài, 4 kĩ năng mỗi cây và lộ trình 8 ải đấu theo lượt (sắp ra mắt).' },
+  { view: 'battle', label: 'Chinh chiến', group: 'Hoạt động phụ', summary: 'Đội hình 3 thẻ bài, hệ khắc chế 7 nguyên tố, nâng cấp 4 kĩ năng (Lv.1-10) bằng nguyên liệu mới và 100 ải đấu theo lượt (10 chương).' },
   { view: 'market', label: 'Chợ quê', group: 'Điều hướng chính', summary: 'Bán nông sản, giao đơn hàng thương lái và mua 3 tập sách chăm sóc cây.' },
   { view: 'shop', label: 'Cửa hàng', group: 'Điều hướng chính', summary: 'Trao đổi vé quay, nguyên liệu đột phá, phân vạn năng, thuốc tăng tốc và hộp hạt giống.' },
   { view: 'task', label: 'Nhiệm vụ & Thành tựu', group: 'Hoạt động phụ', summary: 'Lịch điểm danh 30 ngày, nhiệm vụ ngày/tuần và 66 thành tựu tự nâng độ khó.' },

@@ -8,7 +8,10 @@ import {
   getPlantBattleStats,
   getPlantLevel,
   getPlantLevelBonuses,
+  getPlantSkillLevels,
+  getSkillUpgradeCost,
   MAX_PLANT_LEVEL,
+  MAX_SKILL_LEVEL,
   SKILL_KIND_META,
 } from '../game/battle';
 import {
@@ -35,6 +38,7 @@ import {
   getGeneTotal,
   getGrowthSpeed,
   getHealthDecayMult,
+  getResourceAmount,
   getSellPrice,
   getSkyMode,
   getSpecialTraitForPlant,
@@ -51,6 +55,7 @@ interface BookViewProps {
   state: GameState;
   onUpgradeTrait: (plantId: string, traitIdx: number) => void;
   onUpgradeLevel: (plantId: string, steps: number) => void;
+  onUpgradeSkill: (plantId: string, skillIdx: number) => void;
   onRecycleDup: (plantId: string, qty: number) => void;
   onQuickSow: (plantId: string) => void;
   onCraftShards: (plantId: string) => void;
@@ -64,6 +69,7 @@ export const BookView: React.FC<BookViewProps> = ({
   state,
   onUpgradeTrait,
   onUpgradeLevel,
+  onUpgradeSkill,
   onRecycleDup,
   onQuickSow,
   onCraftShards,
@@ -116,12 +122,13 @@ export const BookView: React.FC<BookViewProps> = ({
     ? getSpecialTraitForPlant(state, selectedId) || pickSpecialTraitForSpecies(selectedId)
     : null;
   const selPlantLv = selectedId ? getPlantLevel(state, selectedId) : 1;
+  const selSkillLvs = selectedId ? getPlantSkillLevels(state, selectedId) : ([1, 1, 1, 1] as [number, number, number, number]);
   const selLvBonus = getPlantLevelBonuses(selPlantLv);
   const selBattleEl = selectedId ? getPlantBattleElement(selectedId) : 'Mộc';
   const selBattleStats = selectedId
-    ? getPlantBattleStats(selectedId, selPlantLv, selLevels as [number, number, number, number, number, number, number, number], selBt, selEvo)
+    ? getPlantBattleStats(selectedId, selPlantLv, selLevels as [number, number, number, number, number, number, number, number], selBt, selEvo, selSkillLvs)
     : null;
-  const selBattleSkills = selectedId ? getPlantBattleSkills(selectedId) : null;
+  const selBattleSkills = selectedId ? getPlantBattleSkills(selectedId, selSkillLvs) : null;
 
   return (
     <div className="space-y-5">
@@ -628,13 +635,13 @@ export const BookView: React.FC<BookViewProps> = ({
                   })}
                 </div>
 
-                {/* Phase 2 Battle Skills Preview */}
+                {/* Phase 2 Battle Skills Preview + Upgrade Lv 1-10 */}
                 {selBattleSkills && (
                   <div className="pt-3 border-t border-[var(--line)] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-1.5">
                         <Swords className="w-4 h-4 text-amber-600" />
-                        Bộ 4 kĩ năng Chinh chiến (Sắp ra mắt)
+                        Bộ 4 kĩ năng Chinh chiến (Nâng tối đa Lv.{MAX_SKILL_LEVEL})
                       </h4>
                       <span
                         className="text-[11px] font-bold px-2 py-0.5 rounded-md"
@@ -644,20 +651,56 @@ export const BookView: React.FC<BookViewProps> = ({
                       </span>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {selBattleSkills.map((sk) => {
+                      {selBattleSkills.map((sk, sIdx) => {
                         const km = SKILL_KIND_META[sk.kind];
+                        const curSkLv = selSkillLvs[sIdx];
+                        const cost = getSkillUpgradeCost(sk.kind, curSkLv);
+                        const ok = cost ? hasEnoughCost(state, cost) : false;
                         return (
-                          <div key={sk.kind} className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-2.5 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: km.color, backgroundColor: km.bg }}>
-                                {km.label}
-                              </span>
-                              <span className="text-[10px] text-[var(--mut)] tabular-nums">
-                                {sk.kind === 'passive' ? 'Bị động' : `${sk.energyCost} NL · ${sk.cooldown} lượt`}
-                              </span>
+                          <div key={sk.kind} className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-2.5 flex flex-col justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: km.color, backgroundColor: km.bg }}>
+                                  {km.label} · Lv.{curSkLv}
+                                </span>
+                                <span className="text-[10px] text-[var(--mut)] tabular-nums">
+                                  {sk.kind === 'passive' ? 'Bị động' : `${sk.energyCost} NL · ${sk.cooldown} lượt`}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-[var(--ink)]">{sk.name}</div>
+                              <p className="text-[11px] text-[var(--mut)] leading-snug">{sk.desc}</p>
                             </div>
-                            <div className="text-xs font-bold text-[var(--ink)]">{sk.name}</div>
-                            <p className="text-[11px] text-[var(--mut)] leading-snug">{sk.desc}</p>
+                            {cost ? (
+                              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--line)]">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-semibold tabular-nums">
+                                  {Object.entries(cost).map(([rk, qty]) => {
+                                    const have = getResourceAmount(state, rk as ResourceKey);
+                                    return (
+                                      <span
+                                        key={rk}
+                                        className={`inline-flex items-center gap-0.5 ${have >= (qty || 0) ? 'text-[var(--ink)]' : 'text-rose-600'}`}
+                                        title={`${RESOURCE_NAMES[rk as ResourceKey]}: có ${have}`}
+                                      >
+                                        <ResourceIcon type={rk as ResourceKey} className="w-3 h-3" />
+                                        {qty}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!ok}
+                                  onClick={() => onUpgradeSkill(selectedId, sIdx)}
+                                  className="btn-tactile px-2.5 py-1 rounded-lg bg-[var(--green)] text-white text-[10px] font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                                >
+                                  Lên Lv.{curSkLv + 1}
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                                Đã tối đa Lv.{MAX_SKILL_LEVEL}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

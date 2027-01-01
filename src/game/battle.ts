@@ -1,20 +1,64 @@
-import { PLANTS } from './data';
+import { PLANT_IDS, PLANTS } from './data';
 import type {
+  BattleChapterDef,
   BattleElement,
   BattleSkillDef,
+  BattleSkillKind,
   BattleStageDef,
   BattleStats,
   GameState,
+  ResourceKey,
+  SkillLevels,
+  SkillMaterialKey,
   TraitLevels,
 } from './types';
 
 export const MAX_PLANT_LEVEL = 100;
+export const MAX_SKILL_LEVEL = 10;
 export const MAX_BATTLE_DECK = 3;
+
+export const SKILL_KINDS: BattleSkillKind[] = ['special', 'active', 'passive', 'support'];
+
+export const SKILL_KIND_TO_MAT: Record<BattleSkillKind, SkillMaterialKey> = {
+  special: 'skill_special_orb',
+  active: 'skill_active_blade',
+  passive: 'skill_passive_root',
+  support: 'skill_support_dew',
+};
 
 export function getPlantLevel(state: Pick<GameState, 'plantLv'>, plantId: string): number {
   const raw = state.plantLv?.[plantId];
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
   return Math.max(1, Math.min(MAX_PLANT_LEVEL, Math.floor(raw)));
+}
+
+export function getPlantSkillLevels(state: Pick<GameState, 'skillLv'>, plantId: string): SkillLevels {
+  const raw = state.skillLv?.[plantId];
+  if (!Array.isArray(raw) || raw.length !== 4) return [1, 1, 1, 1];
+  return [
+    Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(raw[0]) || 1))),
+    Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(raw[1]) || 1))),
+    Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(raw[2]) || 1))),
+    Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(raw[3]) || 1))),
+  ];
+}
+
+export function getSkillUpgradeCost(
+  kind: BattleSkillKind,
+  currentLevel: number
+): Partial<Record<ResourceKey, number>> | null {
+  if (currentLevel >= MAX_SKILL_LEVEL) return null;
+  const matKey = SKILL_KIND_TO_MAT[kind];
+  const matQty = kind === 'special' ? 1 + Math.floor(currentLevel * 0.65) : 1 + Math.floor(currentLevel * 0.5);
+  const coin = Math.round((30 + currentLevel * 28 + Math.pow(currentLevel, 1.45) * 14) * (kind === 'special' ? 1.25 : 1));
+  const cost: Partial<Record<ResourceKey, number>> = {
+    coin,
+    [matKey]: matQty,
+  };
+  if (currentLevel >= 5) {
+    cost.skill_codex = 1 + Math.floor((currentLevel - 5) / 2);
+  }
+  return cost;
 }
 
 /** Upgrade cost from `level` to `level + 1` (balanced curve across Lv.1 -> Lv.100). */
@@ -59,10 +103,10 @@ export function getPlantLevelBonuses(level: number): {
 } {
   const l = Math.max(1, Math.min(MAX_PLANT_LEVEL, Math.floor(level))) - 1;
   return {
-    sellPct: Number((l * 1.5).toFixed(1)), // +148.5% at Lv.100
-    growthPct: Number((l * 0.6).toFixed(1)), // +59.4% at Lv.100
-    extraYieldPct: Number((l * 0.25).toFixed(1)), // +24.75% at Lv.100
-    statMult: 1 + l * 0.085, // ~9.4x stats at Lv.100
+    sellPct: Number((l * 1.5).toFixed(1)),
+    growthPct: Number((l * 0.6).toFixed(1)),
+    extraYieldPct: Number((l * 0.25).toFixed(1)),
+    statMult: 1 + l * 0.085,
   };
 }
 
@@ -88,6 +132,40 @@ export const ELEMENT_META: Record<
   Thánh: { color: '#2563eb', bg: 'rgba(56,189,248,0.18)', label: 'Thánh' },
 };
 
+export const ELEMENT_ORDER: BattleElement[] = ['Mộc', 'Thủy', 'Hỏa', 'Phong', 'Độc', 'Quang', 'Thánh'];
+
+/**
+ * 7-Element Counter Wheel:
+ * - 5-element cycle: Mộc > Thủy > Hỏa > Phong > Độc > Mộc (+30% / -20%)
+ * - Higher elements: Quang counters Độc & Mộc; Thánh counters Quang & Độc (no weak vs normal elements)
+ */
+export const ELEMENT_COUNTERS: Record<
+  BattleElement,
+  { strongAgainst: BattleElement[]; weakAgainst: BattleElement[]; note: string }
+> = {
+  Mộc: { strongAgainst: ['Thủy'], weakAgainst: ['Độc', 'Quang'], note: 'Rễ hút nước mạnh, sợ bào tử Độc & nắng gắt Quang.' },
+  Thủy: { strongAgainst: ['Hỏa'], weakAgainst: ['Mộc'], note: 'Nước dập lửa nhanh, dễ bị rễ Mộc hút cạn.' },
+  Hỏa: { strongAgainst: ['Phong'], weakAgainst: ['Thủy'], note: 'Lửa gặp gió bùng dữ dội, sợ bị Thủy dập tắt.' },
+  Phong: { strongAgainst: ['Độc'], weakAgainst: ['Hỏa'], note: 'Gió thổi tan mây Độc, nhưng tiếp sức cho Hỏa.' },
+  Độc: { strongAgainst: ['Mộc'], weakAgainst: ['Phong', 'Quang', 'Thánh'], note: 'Bào tử ăn mòn Mộc, dễ bị Phong/Quang/Thánh thanh lọc.' },
+  Quang: { strongAgainst: ['Độc', 'Mộc'], weakAgainst: ['Thánh'], note: 'Tia sáng thiêu rụi Độc và áp chế Mộc, nhường bước trước Thánh.' },
+  Thánh: { strongAgainst: ['Quang', 'Độc'], weakAgainst: [], note: 'Nguyên tố Vĩnh Hằng, khắc chế Quang & Độc, không bị khắc.' },
+};
+
+export function getElementMatchup(
+  attacker: BattleElement,
+  defender: BattleElement
+): { mult: number; status: 'advantage' | 'disadvantage' | 'neutral'; label: string } {
+  const cfg = ELEMENT_COUNTERS[attacker];
+  if (cfg.strongAgainst.includes(defender)) {
+    return { mult: 1.3, status: 'advantage', label: 'Khắc chế (+30%)' };
+  }
+  if (cfg.weakAgainst.includes(defender)) {
+    return { mult: 0.8, status: 'disadvantage', label: 'Bị khắc (-20%)' };
+  }
+  return { mult: 1, status: 'neutral', label: 'Cân bằng (100%)' };
+}
+
 export function getPlantBattleElement(plantId: string): BattleElement {
   const def = PLANTS[plantId];
   if (!def) return 'Mộc';
@@ -108,14 +186,21 @@ export function getPlantBattleStats(
   level: number,
   traitLevels: TraitLevels = [0, 0, 0, 0, 0, 0, 0, 0],
   bt = 0,
-  evo = 0
+  evo = 0,
+  skillLevels: SkillLevels = [1, 1, 1, 1]
 ): BattleStats {
   const def = PLANTS[plantId];
   const tier = def?.tier || 0;
   const h = hashStr(plantId);
   const { statMult } = getPlantLevelBonuses(level);
   const geneTotal = traitLevels.reduce((a, b) => a + b, 0);
-  const growthFactor = statMult * (1 + tier * 0.28) * (1 + geneTotal * 0.015) * (1 + bt * 0.14 + evo * 0.18);
+  const skillBonusTotal = skillLevels.reduce((a, b) => a + Math.max(0, b - 1), 0);
+  const growthFactor =
+    statMult *
+    (1 + tier * 0.28) *
+    (1 + geneTotal * 0.015) *
+    (1 + bt * 0.14 + evo * 0.18) *
+    (1 + skillBonusTotal * 0.025);
 
   const baseHp = 110 + (h % 35) + tier * 24 + traitLevels[4] * 14 + traitLevels[7] * 12;
   const baseAtk = 22 + ((h >>> 4) % 14) + tier * 8 + traitLevels[1] * 4 + traitLevels[3] * 3;
@@ -218,67 +303,85 @@ const SUPPORT_TEMPLATES: Array<{ name: string; desc: string; energyCost: number;
   { name: 'Cộng Hưởng Gen', desc: 'Giảm 1 lượt hồi chiêu Kĩ năng chủ động của đồng minh kế tiếp.', energyCost: 1, cooldown: 3 },
 ];
 
-const skillCache = new Map<string, [BattleSkillDef, BattleSkillDef, BattleSkillDef, BattleSkillDef]>();
+const baseSkillCache = new Map<string, [BattleSkillDef, BattleSkillDef, BattleSkillDef, BattleSkillDef]>();
 
 /**
- * Returns exactly 4 skills per plant for Phase 2 turn-based card battles:
+ * Returns 4 skills scaled by optional `skillLevels` (Lv 1..10):
  * [0] special (Đặc biệt), [1] active (Chủ động), [2] passive (Bị động), [3] support (Phụ)
  */
 export function getPlantBattleSkills(
-  plantId: string
+  plantId: string,
+  skillLevels?: SkillLevels
 ): [BattleSkillDef, BattleSkillDef, BattleSkillDef, BattleSkillDef] {
-  const cached = skillCache.get(plantId);
-  if (cached) return cached;
+  let base = baseSkillCache.get(plantId);
+  if (!base) {
+    const h = hashStr(plantId);
+    const el = getPlantBattleElement(plantId);
+    const spList = SPECIAL_TEMPLATES[el];
+    const acList = ACTIVE_TEMPLATES[el];
+    const sp = spList[h % spList.length];
+    const ac = acList[(h >>> 3) % acList.length];
+    const pa = PASSIVE_TEMPLATES[(h >>> 6) % PASSIVE_TEMPLATES.length];
+    const su = SUPPORT_TEMPLATES[(h >>> 9) % SUPPORT_TEMPLATES.length];
+    const plantName = PLANTS[plantId]?.n || plantId;
 
-  const h = hashStr(plantId);
-  const el = getPlantBattleElement(plantId);
-  const spList = SPECIAL_TEMPLATES[el];
-  const acList = ACTIVE_TEMPLATES[el];
-  const sp = spList[h % spList.length];
-  const ac = acList[(h >>> 3) % acList.length];
-  const pa = PASSIVE_TEMPLATES[(h >>> 6) % PASSIVE_TEMPLATES.length];
-  const su = SUPPORT_TEMPLATES[(h >>> 9) % SUPPORT_TEMPLATES.length];
+    base = [
+      {
+        kind: 'special',
+        name: sp.name,
+        element: el,
+        energyCost: 3,
+        cooldown: 4,
+        powerPct: sp.powerPct,
+        desc: `${sp.desc} (Tuyệt kỹ của ${plantName})`,
+      },
+      {
+        kind: 'active',
+        name: ac.name,
+        element: el,
+        energyCost: 1,
+        cooldown: 1,
+        powerPct: ac.powerPct,
+        desc: ac.desc,
+      },
+      {
+        kind: 'passive',
+        name: pa.name,
+        element: el,
+        energyCost: 0,
+        cooldown: 0,
+        desc: pa.desc,
+      },
+      {
+        kind: 'support',
+        name: su.name,
+        element: el,
+        energyCost: su.energyCost,
+        cooldown: su.cooldown,
+        desc: su.desc,
+      },
+    ];
+    baseSkillCache.set(plantId, base);
+  }
 
-  const plantName = PLANTS[plantId]?.n || plantId;
-  const result: [BattleSkillDef, BattleSkillDef, BattleSkillDef, BattleSkillDef] = [
-    {
-      kind: 'special',
-      name: sp.name,
-      element: el,
-      energyCost: 3,
-      cooldown: 4,
-      powerPct: sp.powerPct,
-      desc: `${sp.desc} (Tuyệt kỹ riêng của ${plantName})`,
-    },
-    {
-      kind: 'active',
-      name: ac.name,
-      element: el,
-      energyCost: 1,
-      cooldown: 1,
-      powerPct: ac.powerPct,
-      desc: ac.desc,
-    },
-    {
-      kind: 'passive',
-      name: pa.name,
-      element: el,
-      energyCost: 0,
-      cooldown: 0,
-      desc: pa.desc,
-    },
-    {
-      kind: 'support',
-      name: su.name,
-      element: el,
-      energyCost: su.energyCost,
-      cooldown: su.cooldown,
-      desc: su.desc,
-    },
-  ];
+  if (!skillLevels) return base;
 
-  skillCache.set(plantId, result);
-  return result;
+  return [0, 1, 2, 3].map((i) => {
+    const sk = base![i];
+    const lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, skillLevels[i] || 1));
+    if (lv === 1) return sk;
+    const bonusMult = 1 + (lv - 1) * 0.12;
+    const cdCut = lv >= 10 && sk.cooldown > 1 ? 1 : lv >= 6 && sk.cooldown > 2 ? 1 : 0;
+    return {
+      ...sk,
+      cooldown: Math.max(sk.kind === 'passive' ? 0 : 1, sk.cooldown - cdCut),
+      powerPct: sk.powerPct ? Math.round(sk.powerPct * bonusMult) : undefined,
+      desc:
+        sk.kind === 'passive' || sk.kind === 'support'
+          ? `${sk.desc} (+${(lv - 1) * 12}% hiệu quả ở cấp ${lv})`
+          : sk.desc,
+    };
+  }) as [BattleSkillDef, BattleSkillDef, BattleSkillDef, BattleSkillDef];
 }
 
 export const SKILL_KIND_META: Record<
@@ -291,118 +394,188 @@ export const SKILL_KIND_META: Record<
   support: { label: 'Phụ', color: '#0369a1', bg: 'rgba(14,165,233,0.14)' },
 };
 
-/** 8 Escalating turn-based card-battle challenges (Phase 2 roadmap). */
-export const BATTLE_STAGES: BattleStageDef[] = [
-  {
-    id: 'stage_1',
-    index: 1,
-    name: 'Ải 1 · Bãi Cỏ Sớm Mai',
-    biome: 'Đồng bằng nắng nhẹ',
-    recommendedPower: 420,
-    turnsLimit: 12,
-    enemies: ['raumuong', 'xalach', 'hanh'],
-    enemyLevel: 3,
-    ruleText: 'Làm quen lượt rút thẻ bài, dùng Kĩ năng chủ động tích Năng lượng.',
-    previewRewards: { coin: 120, essence: 25, tk: 2 },
-    colorFrom: '#5fa34b',
-    colorTo: '#a7d484',
-  },
-  {
-    id: 'stage_2',
-    index: 2,
-    name: 'Ải 2 · Rừng Tre Gió Mát',
-    biome: 'Gió nhẹ thuận lợi hệ Phong',
-    recommendedPower: 1100,
-    turnsLimit: 14,
-    enemies: ['tre_xanh', 'truc_nhat', 'dauque'],
-    enemyLevel: 10,
-    ruleText: 'Cây hệ Phong nhận +15% tốc độ đánh. Ưu tiên dùng thẻ Hỗ trợ giảm giáp.',
-    previewRewards: { coin: 220, essence: 45, tk: 3, boost: 1 },
-    colorFrom: '#3d8b74',
-    colorTo: '#86cfc2',
-  },
-  {
-    id: 'stage_3',
-    index: 3,
-    name: 'Ải 3 · Đầm Nấm Sương Mù',
-    biome: 'Độ ẩm cao · Ưu thế hệ Thủy & Độc',
-    recommendedPower: 2200,
-    turnsLimit: 15,
-    enemies: ['nam_rom', 'nam_linh_chi', 'catim'],
-    enemyLevel: 20,
-    ruleText: 'Mỗi 3 lượt sân đấu sinh 1 tầng Độc. Cần Kĩ năng phụ thanh lọc hiệu ứng.',
-    previewRewards: { coin: 360, essence: 70, tk: 4, star_sap: 1 },
-    colorFrom: '#5b568a',
-    colorTo: '#a79bd6',
-  },
-  {
-    id: 'stage_4',
-    index: 4,
-    name: 'Ải 4 · Sa Mạc Gai Đỏ',
-    biome: 'Nắng gắt · Khắc chế hệ Thủy',
-    recommendedPower: 4100,
-    turnsLimit: 15,
-    enemies: ['xuong_rong_tai_tho', 'xuong_rong_no_hoa', 'ot'],
-    enemyLevel: 32,
-    ruleText: 'Kẻ địch phản 12% sát thương. Hãy canh lượt dùng Tuyệt kỹ hợp lý.',
-    previewRewards: { coin: 550, essence: 110, tk: 5, ether_dew: 1 },
-    colorFrom: '#c97b38',
-    colorTo: '#f0b878',
-  },
-  {
-    id: 'stage_5',
-    index: 5,
-    name: 'Ải 5 · Vườn Bonsai Cổ Điển',
-    biome: 'Cân bằng nguyên tố',
-    recommendedPower: 7200,
-    turnsLimit: 16,
-    enemies: ['bonsai_si', 'bonsai_tung', 'bonsai_mai_chieu'],
-    enemyLevel: 48,
-    ruleText: 'Địch có lá chắn đầu trận dày. Đem thẻ hệ Hỏa hoặc Thánh để xuyên giáp.',
-    previewRewards: { coin: 820, essence: 160, tk: 6, universal: 1 },
-    colorFrom: '#4f7a44',
-    colorTo: '#94bf7e',
-  },
-  {
-    id: 'stage_6',
-    index: 6,
-    name: 'Ải 6 · Đỉnh Núi Pha Lê',
-    biome: 'Ánh sáng khúc xạ mạnh',
-    recommendedPower: 12000,
-    turnsLimit: 18,
-    enemies: ['pha_le_tim', 'hoa_chuong_vang', 'sen_tim_hoang'],
-    enemyLevel: 65,
-    ruleText: 'Địch kích hoạt Bị động hồi 6% HP mỗi lượt. Cần dồn sát thương theo combo thẻ.',
-    previewRewards: { coin: 1250, essence: 240, tk: 8, moon_dust: 1 },
-    colorFrom: '#7c3aed',
-    colorTo: '#c4b5fd',
-  },
-  {
-    id: 'stage_7',
-    index: 7,
-    name: 'Ải 7 · Điện Thần Thoại',
-    biome: 'Bão nguyên tố luân phiên',
-    recommendedPower: 19500,
-    turnsLimit: 20,
-    enemies: ['long_phuong_hoa', 'bonsai_phuong_do', 'nam_thien_ha'],
-    enemyLevel: 82,
-    ruleText: 'Boss kép thi triển Tuyệt kỹ mỗi 4 lượt. Yêu cầu đội hình nâng Level 70+.',
-    previewRewards: { coin: 1900, essence: 360, tk: 10, crystal_dew: 1 },
-    colorFrom: '#be123c',
-    colorTo: '#fda4af',
-  },
-  {
-    id: 'stage_8',
-    index: 8,
-    name: 'Ải 8 · Đấu Trường Vĩnh Hằng',
-    biome: 'Không gian Tinh Vân',
-    recommendedPower: 30000,
-    turnsLimit: 22,
-    enemies: ['vh_bonsai_co_dai', 'vh_pha_le_thai_cuc', 'vh_chuong_ngoc_vu_tru'],
-    enemyLevel: 100,
-    ruleText: 'Thử thách tối thượng cấp 100! Đòi hỏi 3 thẻ phối hợp hoàn hảo cả 4 kĩ năng.',
-    previewRewards: { coin: 3200, essence: 600, tk: 15, ancient_compost: 1, universal: 2 },
-    colorFrom: '#0369a1',
-    colorTo: '#7dd3fc',
-  },
+// --- 10 THEMED CHAPTERS × 10 STAGES = 100 STAGES! ---
+export const BATTLE_CHAPTERS: BattleChapterDef[] = [
+  { index: 1, name: 'Chương 1 · Đồng Bằng Sớm Mai', subtitle: 'Ải 1 – 10', colorFrom: '#5fa34b', colorTo: '#a7d484' },
+  { index: 2, name: 'Chương 2 · Rừng Tre Gió Mát', subtitle: 'Ải 11 – 20', colorFrom: '#2d8a7e', colorTo: '#86cfc2' },
+  { index: 3, name: 'Chương 3 · Đầm Sen & Thủy Trì', subtitle: 'Ải 21 – 30', colorFrom: '#0369a1', colorTo: '#7dd3fc' },
+  { index: 4, name: 'Chương 4 · Rừng Nấm Sương Mù', subtitle: 'Ải 31 – 40', colorFrom: '#5b568a', colorTo: '#a79bd6' },
+  { index: 5, name: 'Chương 5 · Sa Mạc Gai Đỏ', subtitle: 'Ải 41 – 50', colorFrom: '#c97b38', colorTo: '#f0b878' },
+  { index: 6, name: 'Chương 6 · Vườn Bonsai Cổ Điển', subtitle: 'Ải 51 – 60', colorFrom: '#3f7d2e', colorTo: '#94bf7e' },
+  { index: 7, name: 'Chương 7 · Đỉnh Núi Pha Lê', subtitle: 'Ải 61 – 70', colorFrom: '#7c3aed', colorTo: '#c4b5fd' },
+  { index: 8, name: 'Chương 8 · Hỏa Sơn Hoàng Kim', subtitle: 'Ải 71 – 80', colorFrom: '#dc2626', colorTo: '#fbbf24' },
+  { index: 9, name: 'Chương 9 · Điện Thần Thoại', subtitle: 'Ải 81 – 90', colorFrom: '#be123c', colorTo: '#fda4af' },
+  { index: 10, name: 'Chương 10 · Đấu Trường Vĩnh Hằng', subtitle: 'Ải 91 – 100', colorFrom: '#0284c7', colorTo: '#bae6fd' },
 ];
+
+const CHAPTER_BIOMES: Record<number, { biomes: string[]; rules: string[]; matCycle: SkillMaterialKey[] }> = {
+  1: {
+    biomes: ['Bãi cỏ nắng nhẹ', 'Luống rau ven suối', 'Vườn hoa làng quê'],
+    rules: [
+      'Gió êm, môi trường cân bằng giúp thử nghiệm xoay vòng 4 kĩ năng thẻ bài.',
+      'Thẻ hệ Hỏa và Độc phát huy ưu thế khắc chế rõ rệt trước đội hình Mộc.',
+      'Tích đủ 3 Năng lượng để tung Tuyệt kỹ đúng lượt dứt điểm.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_passive_root', 'skill_support_dew'],
+  },
+  2: {
+    biomes: ['Đường tre rì rào', 'Đồi trúc sương sớm', 'Hẻm gió nhiệt đới'],
+    rules: [
+      'Cây hệ Phong nhận +15% tốc độ đánh. Mang hệ Hỏa để khắc chế.',
+      'Mỗi 3 lượt một cơn gió đẩy thanh hành động toàn sân thêm 10%.',
+      'Ưu tiên dùng Kĩ năng phụ hồi phục hoặc lá chắn trước đòn liên hoàn.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_support_dew', 'skill_passive_root'],
+  },
+  3: {
+    biomes: ['Hồ sen tĩnh lặng', 'Đầm súng tím', 'Bến nước phù sa'],
+    rules: [
+      'Hệ Thủy tăng 10% lá chắn. Dùng hệ Mộc để hút năng lượng khắc chế.',
+      'Mưa nhẹ liên tục giảm 10% uy lực hệ Hỏa.',
+      'Cẩn trọng hiệu ứng làm ướt giảm ATK từ kẻ địch.',
+    ],
+    matCycle: ['skill_support_dew', 'skill_active_blade', 'skill_special_orb'],
+  },
+  4: {
+    biomes: ['Thung lũng nấm', 'Hang mù ẩm ướt', 'Rừng linh chi'],
+    rules: [
+      'Mỗi 3 lượt toàn sân nhiễm 1 tầng Độc nhẹ. Hệ Phong và Quang rất lợi thế.',
+      'Đối thủ ưu tiên rút máu theo lượt, nên đem thẻ thanh tẩy hoặc hồi máu.',
+      'Kĩ năng bị động kháng hiệu ứng giúp giữ đội hình bền vững.',
+    ],
+    matCycle: ['skill_passive_root', 'skill_special_orb', 'skill_support_dew'],
+  },
+  5: {
+    biomes: ['Cồn cát nắng gắt', 'Ốc đảo xương rồng', 'Vách đá đỏ rực'],
+    rules: [
+      'Kẻ địch hệ Độc & Hỏa phản lại 10% sát thương cận chiến.',
+      'Nắng gắt tăng 12% chí mạng hệ Hỏa & Quang; mang hệ Thủy để áp chế.',
+      'Canh thời điểm dồn Tuyệt kỹ phá nhanh lá chắn cát.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_special_orb', 'skill_passive_root'],
+  },
+  6: {
+    biomes: ['Sân trà bonsai', 'Cổ viên rêu xanh', 'Hiên trúc tịnh tâm'],
+    rules: [
+      'Đối thủ khởi đầu kèm lá chắn dày. Dùng đòn xuyên giáp để phá thế thủ.',
+      'Mỗi lượt đồng minh còn đầy máu được tăng +8% DEF.',
+      'Phối hợp thẻ Phụ tăng ATK rồi tung Tuyệt kỹ tạo sát thương tối đa.',
+    ],
+    matCycle: ['skill_passive_root', 'skill_support_dew', 'skill_codex'],
+  },
+  7: {
+    biomes: ['Hang thạch anh', 'Vực khúc xạ ánh sáng', 'Đỉnh núi pha lê'],
+    rules: [
+      'Ánh sáng khúc xạ khuếch đại 15% sát thương khắc chế hệ.',
+      'Địch tự hồi nhẹ 5% HP mỗi lượt — cần phối hợp combo đúng thứ tự.',
+      'Thẻ có hiệu ứng xóa buff của địch rất hữu dụng tại đây.',
+    ],
+    matCycle: ['skill_special_orb', 'skill_codex', 'skill_active_blade'],
+  },
+  8: {
+    biomes: ['Suối dung nham', 'Vườn phượng lửa', 'Thánh địa thái dương'],
+    rules: [
+      'Sức nóng gây Thiêu Đốt nhẹ mỗi 4 lượt lên thẻ thiếu khiên.',
+      'Hệ Thủy khắc chế trực diện đội hình Hỏa; Quang giúp tăng tốc năng lượng.',
+      'Ưu tiên nâng cấp Kĩ năng phụ thanh lọc hiệu ứng xấu.',
+    ],
+    matCycle: ['skill_active_blade', 'skill_special_orb', 'skill_codex'],
+  },
+  9: {
+    biomes: ['Cổng thần thoại', 'Hành lang ngân hà', 'Điện sao rơi'],
+    rules: [
+      'Nguyên tố luân chuyển mỗi 2 lượt — đa dạng hệ trong 3 thẻ rất có lợi.',
+      'Kẻ địch tung Tuyệt kỹ có chu kỳ rõ rệt, hãy giữ thẻ khiên đúng lượt.',
+      'Cổ Ngữ Kĩ Năng rơi nhiều ở các ải trùm cuối chương.',
+    ],
+    matCycle: ['skill_special_orb', 'skill_codex', 'skill_support_dew'],
+  },
+  10: {
+    biomes: ['Đảo Vĩnh Hằng', 'Vòng xoáy tinh vân', 'Ngai vàng Thái Sơ'],
+    rules: [
+      'Đấu trường tối thượng quy tụ các giống cây Vĩnh Hằng hệ Thánh.',
+      'Không thể khắc chế hệ Thánh bằng hệ thường — hãy dựa vào phối hợp 4 kĩ năng.',
+      'Mỗi chiến thắng mở khóa kho nguyên liệu kĩ năng và vật phẩm hiếm cực lớn.',
+    ],
+    matCycle: ['skill_codex', 'skill_special_orb', 'skill_passive_root'],
+  },
+};
+
+function generate100Stages(): BattleStageDef[] {
+  const byTier: string[][] = [[], [], [], [], [], [], []];
+  for (const id of PLANT_IDS) {
+    const t = Math.min(6, Math.max(0, PLANTS[id]?.tier || 0));
+    byTier[t].push(id);
+  }
+
+  const pickPoolForChapter = (chapter: number): string[] => {
+    if (chapter === 1) return [...byTier[0]];
+    if (chapter === 2) return [...byTier[0].slice(10), ...byTier[1].slice(0, 28)];
+    if (chapter === 3) return [...byTier[1]];
+    if (chapter === 4) return [...byTier[1].slice(20), ...byTier[2].slice(0, 32)];
+    if (chapter === 5) return [...byTier[2]];
+    if (chapter === 6) return [...byTier[2].slice(20), ...byTier[3]];
+    if (chapter === 7) return [...byTier[3], ...byTier[4].slice(0, 15)];
+    if (chapter === 8) return [...byTier[4]];
+    if (chapter === 9) return [...byTier[4].slice(12), ...byTier[5]];
+    return [...byTier[5], ...byTier[6]];
+  };
+
+  const stages: BattleStageDef[] = [];
+  for (let idx = 1; idx <= 100; idx++) {
+    const chapter = Math.ceil(idx / 10);
+    const localIdx = ((idx - 1) % 10) + 1;
+    const isBoss = localIdx === 10;
+    const chDef = BATTLE_CHAPTERS[chapter - 1];
+    const chMeta = CHAPTER_BIOMES[chapter];
+    const pool = pickPoolForChapter(chapter);
+    const len = pool.length || PLANT_IDS.length;
+
+    const e1 = pool[(idx * 7 + chapter * 3) % len];
+    let e2 = pool[(idx * 11 + localIdx * 5 + 3) % len];
+    if (e2 === e1) e2 = pool[(idx * 11 + 1) % len];
+    let e3 = pool[(idx * 13 + chapter * 9 + 7) % len];
+    if (e3 === e1 || e3 === e2) e3 = pool[(idx * 13 + 2) % len];
+
+    const primaryMat = chMeta.matCycle[idx % chMeta.matCycle.length];
+    const previewRewards: Partial<Record<ResourceKey, number>> = {
+      coin: 60 + idx * 24 + (isBoss ? 180 + chapter * 35 : 0),
+      essence: 12 + Math.floor(idx * 4.5) + (isBoss ? 40 + chapter * 10 : 0),
+      [primaryMat]: 1 + Math.floor(chapter / 3) + (isBoss ? 2 : 0),
+    };
+    if (isBoss || localIdx === 5) {
+      previewRewards.tk = Math.min(12, 1 + Math.floor(chapter * 0.7) + (isBoss ? 2 : 0));
+    }
+    if (isBoss && chapter >= 3) {
+      previewRewards.skill_codex = Math.max(1, Math.floor((chapter - 1) / 2));
+    }
+    if (isBoss && chapter >= 5) {
+      previewRewards.universal = chapter >= 9 ? 2 : 1;
+    }
+
+    const stageTitle = isBoss
+      ? `Trùm Ải ${idx} · Thủ Lĩnh ${PLANTS[e1].n}`
+      : `Ải ${idx} · ${chMeta.biomes[(idx + localIdx) % chMeta.biomes.length]}`;
+
+    stages.push({
+      id: `stage_${idx}`,
+      index: idx,
+      chapter,
+      name: stageTitle,
+      biome: chDef.name.replace(/^Chương \d+ · /, ''),
+      isBoss,
+      turnsLimit: 12 + Math.floor(chapter * 0.8) + (isBoss ? 4 : 0),
+      enemies: [e1, e2, e3],
+      ruleText: isBoss
+        ? `Ải trùm Chương ${chapter}! ${chMeta.rules[0]}`
+        : chMeta.rules[idx % chMeta.rules.length],
+      previewRewards,
+      colorFrom: chDef.colorFrom,
+      colorTo: chDef.colorTo,
+    });
+  }
+
+  return stages;
+}
+
+export const BATTLE_STAGES: BattleStageDef[] = generate100Stages();

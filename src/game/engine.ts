@@ -1,4 +1,4 @@
-import { getPlantLevel, getPlantLevelBonuses, MAX_BATTLE_DECK, MAX_PLANT_LEVEL } from './battle';
+import { getPlantLevel, getPlantLevelBonuses, MAX_BATTLE_DECK, MAX_PLANT_LEVEL, MAX_SKILL_LEVEL } from './battle';
 import {
   BREAKTHROUGH_COSTS,
   BREED_RECIPES,
@@ -22,6 +22,7 @@ import {
   PLANT_IDS,
   PLANTS,
   SHARDS_PER_CARD,
+  SKILL_MAT_KEYS,
   SPECIAL_MAT_KEYS,
   SPECIAL_MATS,
   SPECIAL_TRAITS,
@@ -48,6 +49,8 @@ import type {
   PullResult,
   ResourceKey,
   SeedListing,
+  SkillLevels,
+  SkillMaterialKey,
   SpecialMaterialKey,
   SpecialTraitDef,
   ThreatKey,
@@ -250,6 +253,16 @@ export function createEmptySpecialMats(): Record<SpecialMaterialKey, number> {
     chrono_shard: 0,
     ether_dew: 0,
     mineral_dust: 2,
+  };
+}
+
+export function createEmptySkillMats(): Record<SkillMaterialKey, number> {
+  return {
+    skill_special_orb: 2,
+    skill_active_blade: 2,
+    skill_passive_root: 2,
+    skill_support_dew: 2,
+    skill_codex: 1,
   };
 }
 
@@ -606,6 +619,8 @@ export function createInitialState(): GameState {
     fertilizers: createEmptyFertilizers(),
     plantLv: {},
     battleDeck: ['raumuong', 'xalach', 'cachua'],
+    skillMats: createEmptySkillMats(),
+    skillLv: {},
   };
 }
 
@@ -725,6 +740,26 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     battleDeck: Array.isArray(raw.battleDeck)
       ? Array.from(new Set(raw.battleDeck.filter((id): id is string => typeof id === 'string' && Boolean(PLANTS[id]) && Boolean(lv[id])))).slice(0, MAX_BATTLE_DECK)
       : Object.keys(lv).slice(0, MAX_BATTLE_DECK),
+    skillMats: {
+      ...createEmptySkillMats(),
+      ...(raw.skillMats && typeof raw.skillMats === 'object' ? raw.skillMats : {}),
+    },
+    skillLv: (() => {
+      const out: Record<string, SkillLevels> = {};
+      if (raw.skillLv && typeof raw.skillLv === 'object') {
+        for (const [k, v] of Object.entries(raw.skillLv)) {
+          if (PLANTS[k] && Array.isArray(v) && v.length === 4) {
+            out[k] = [
+              Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(v[0]) || 1))),
+              Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(v[1]) || 1))),
+              Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(v[2]) || 1))),
+              Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(v[3]) || 1))),
+            ];
+          }
+        }
+      }
+      return out;
+    })(),
   };
 
   if (merged.ordersDay !== merged.day || merged.orders.length === 0) {
@@ -919,6 +954,9 @@ export function getResourceAmount(state: GameState, key: ResourceKey): number {
   if (SPECIAL_MAT_KEYS.includes(key as SpecialMaterialKey)) {
     return state.specialMats?.[key as SpecialMaterialKey] || 0;
   }
+  if (SKILL_MAT_KEYS.includes(key as SkillMaterialKey)) {
+    return state.skillMats?.[key as SkillMaterialKey] || 0;
+  }
   if (FERTILIZER_KEYS.includes(key as FertilizerKey)) {
     return state.fertilizers?.[key as FertilizerKey] || 0;
   }
@@ -952,6 +990,17 @@ export function addResource(state: GameState, key: ResourceKey, amount: number):
         ...createEmptySpecialMats(),
         ...(state.specialMats || {}),
         [sk]: Math.max(0, (state.specialMats?.[sk] || 0) + amount),
+      },
+    };
+  }
+  if (SKILL_MAT_KEYS.includes(key as SkillMaterialKey)) {
+    const km = key as SkillMaterialKey;
+    return {
+      ...state,
+      skillMats: {
+        ...createEmptySkillMats(),
+        ...(state.skillMats || {}),
+        [km]: Math.max(0, (state.skillMats?.[km] || 0) + amount),
       },
     };
   }
