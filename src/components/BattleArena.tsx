@@ -99,6 +99,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const isActive = u.uid === session.activeUid && session.status === 'ongoing';
     const isTargeted = u.team === 'enemy' && u.uid === targetUid && u.alive;
     const isHit = u.uid === session.lastHitUid;
+    const isCounterHit = u.uid === session.counterHitUid;
     const hpPct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100));
     const elMeta = ELEMENT_META[u.element];
 
@@ -113,11 +114,13 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
         className={`relative rounded-2xl border-2 p-2.5 text-left transition-all flex flex-col gap-1.5 ${
           !u.alive
             ? 'opacity-40 grayscale bg-[var(--paper-alt)] border-[var(--line)]'
-            : isActive
-              ? 'bg-[var(--paper)] border-amber-500 ring-2 ring-amber-400/60 shadow-lg scale-[1.02]'
-              : isTargeted
-                ? 'bg-[var(--paper)] border-rose-500 ring-2 ring-rose-400/40'
-                : 'bg-[var(--paper)] border-[var(--line)]'
+            : isCounterHit
+              ? 'bg-[var(--paper)] border-rose-600 ring-2 ring-rose-500/60 shadow-lg'
+              : isActive
+                ? 'bg-[var(--paper)] border-amber-500 ring-2 ring-amber-400/60 shadow-lg scale-[1.02]'
+                : isTargeted
+                  ? 'bg-[var(--paper)] border-rose-500 ring-2 ring-rose-400/40'
+                  : 'bg-[var(--paper)] border-[var(--line)]'
         } ${u.team === 'enemy' && u.alive ? 'cursor-pointer hover:border-rose-400' : 'cursor-default'}`}
       >
         <div className="flex items-center justify-between gap-1">
@@ -136,8 +139,13 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
         <div className="h-20 sm:h-24 rounded-xl bg-[var(--paper-alt)]/80 flex items-center justify-center p-1 relative overflow-hidden">
           <PlantArt id={u.plantId} sway={u.alive} className="w-full h-full" />
           {isHit && session.lastEffectText && (
-            <span className="absolute top-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-extrabold tabular-nums">
+            <span className="absolute top-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-extrabold tabular-nums whitespace-nowrap">
               {session.lastEffectText}
+            </span>
+          )}
+          {isCounterHit && session.counterEffectText && (
+            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-extrabold tabular-nums shadow-sm whitespace-nowrap">
+              {session.counterEffectText}
             </span>
           )}
         </div>
@@ -230,7 +238,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
             </div>
             <div className="text-xs opacity-90 tabular-nums">
               Lượt {Math.min(session.turn, session.maxTurns)}/{session.maxTurns} ·{' '}
-              {activeUnit ? `Đến lượt: ${activeUnit.name}` : 'Kết thúc trận'}
+              {activeUnit ? `Đến lượt: ${activeUnit.name}` : 'Kết thúc trận'} · Địch có thể phản đòn
             </div>
           </div>
         </div>

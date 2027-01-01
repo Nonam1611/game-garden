@@ -70,6 +70,8 @@ export interface BattleSession {
   nextLogId: number;
   lastHitUid?: string | null;
   lastEffectText?: string;
+  counterHitUid?: string | null;
+  counterEffectText?: string;
 }
 
 export type BattleActionKind = 'basic' | 'special' | 'active' | 'passive' | 'support';
@@ -181,14 +183,14 @@ export function createBattleSession(
     const isBossSlot = Boolean(stage.isBoss) && idx === 0;
     const skills = getPlantBattleSkills(eid, enemySkLvs);
     const baseStats = getPlantBattleStats(eid, enemyLv, [0, 0, 0, 0, 0, 0, 0, 0], 0, 0, enemySkLvs);
-    const stageEase = Math.min(1, 0.72 + (stage.index - 1) * 0.012);
-    const hpMult = (isBossSlot ? 1.42 : 0.88) * stageEase;
-    const atkMult = (isBossSlot ? 1.18 : 0.78) * stageEase;
+    const stageEase = Math.min(1, 0.78 + (stage.index - 1) * 0.012);
+    const hpMult = (isBossSlot ? 1.45 : 0.9) * stageEase;
+    const atkMult = (isBossSlot ? 1.2 : 0.85) * stageEase;
     const defMult = (isBossSlot ? 1.15 : 0.84) * stageEase;
-    const maxHp = Math.max(70, Math.round(baseStats.hp * hpMult));
+    const maxHp = Math.max(75, Math.round(baseStats.hp * hpMult));
     const startCds: [number, number, number, number] = isBossSlot
       ? [1, 0, 0, 1]
-      : [2, idx % 2 === 0 ? 0 : 1, 0, 1];
+      : [1, 0, 0, 1];
     return {
       uid: `e_${idx}`,
       team: 'enemy',
@@ -201,9 +203,9 @@ export function createBattleSession(
       maxHp,
       hp: maxHp,
       shield: stage.chapter === 6 ? Math.round(maxHp * 0.16) : 0,
-      atk: Math.max(11, Math.round(baseStats.atk * atkMult)),
+      atk: Math.max(12, Math.round(baseStats.atk * atkMult)),
       def: Math.max(6, Math.round(baseStats.def * defMult)),
-      spd: Math.max(55, Math.round(baseStats.spd * (isBossSlot ? 1.03 : 0.9))),
+      spd: Math.max(55, Math.round(baseStats.spd * (isBossSlot ? 1.04 : 0.92))),
       skills,
       skillLevels: enemySkLvs,
       cooldowns: startCds,
@@ -228,6 +230,8 @@ export function createBattleSession(
     nextLogId: 1,
     lastHitUid: null,
     lastEffectText: '',
+    counterHitUid: null,
+    counterEffectText: '',
   };
 
   session = pushLog(session, `Bắt đầu ${stage.name}! (${stage.turnsLimit} lượt)`, 'neutral');
@@ -274,6 +278,37 @@ function applyDamage(
     }
   }
   return { damage, matchupLabel: matchup.label, status: matchup.status, revived };
+}
+
+/** Surviving, non-stunned enemies can counterattack right after being hit by the player. */
+function tryEnemyCounterattack(
+  session: BattleSession,
+  attacker: BattleUnit,
+  candidates: BattleUnit[]
+): BattleSession {
+  if (attacker.team !== 'player' || !attacker.alive) return session;
+  const eligible = candidates
+    .filter((e) => e.team === 'enemy' && e.alive && e.statuses.stunTurns <= 0)
+    .sort((a, b) => (a.isBoss ? -1 : b.isBoss ? 1 : b.spd - a.spd));
+  if (eligible.length === 0) return session;
+
+  const responder = eligible[0];
+  let chance = responder.isBoss ? 0.45 : 0.28;
+  if (responder.element === 'Hỏa' || responder.element === 'Phong') chance += 0.1;
+  if (Math.random() > chance) return session;
+
+  const powerPct = responder.isBoss ? 70 : 60;
+  const counterHit = applyDamage(responder, attacker, powerPct);
+  const next: BattleSession = {
+    ...session,
+    counterHitUid: attacker.uid,
+    counterEffectText: `Phản đòn -${counterHit.damage}`,
+  };
+  return pushLog(
+    next,
+    `↩ ${responder.name} phản đòn ${attacker.name}: -${counterHit.damage} HP${counterHit.status !== 'neutral' ? ` · ${counterHit.matchupLabel}` : ''}${counterHit.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
+    'enemy'
+  );
 }
 
 function checkOutcome(session: BattleSession): BattleSession {
@@ -428,7 +463,14 @@ export function executeBattleAction(
   if (!actor || !actor.alive) return advanceToNextUnit({ ...session, units });
   if (!canUseSkill(session, actor, kind)) return session;
 
-  let next: BattleSession = { ...session, units, lastHitUid: null, lastEffectText: '' };
+  let next: BattleSession = {
+    ...session,
+    units,
+    lastHitUid: null,
+    lastEffectText: '',
+    counterHitUid: null,
+    counterEffectText: '',
+  };
   const enemies = units.filter((u) => u.team !== actor.team && u.alive);
   const allies = units.filter((u) => u.team === actor.team && u.alive);
   if (enemies.length === 0) return checkOutcome(next);
@@ -449,6 +491,7 @@ export function executeBattleAction(
       `${actor.name} đánh thường ${primaryTarget.name}: -${hit.damage} HP${hit.status !== 'neutral' ? ` · ${hit.matchupLabel}` : ''}${actor.team === 'player' ? ' (+1 NL)' : ''}${hit.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
       hit.status === 'advantage' ? 'adv' : hit.status === 'disadvantage' ? 'dis' : actorTone
     );
+    next = tryEnemyCounterattack(next, actor, [primaryTarget]);
   } else if (kind === 'active') {
     const sk = actor.skills[1];
     if (actor.team === 'player') next.energy -= sk.energyCost;
@@ -468,6 +511,7 @@ export function executeBattleAction(
       `${actor.name} dùng [${sk.name}] lên ${primaryTarget.name}: -${hit.damage} HP${hit.status !== 'neutral' ? ` · ${hit.matchupLabel}` : ''}`,
       hit.status === 'advantage' ? 'adv' : actorTone
     );
+    next = tryEnemyCounterattack(next, actor, [primaryTarget]);
   } else if (kind === 'support') {
     const sk = actor.skills[3];
     const lvMult = 1 + (actor.skillLevels[3] - 1) * 0.12;
@@ -549,6 +593,7 @@ export function executeBattleAction(
       `★ ${actor.name} tung Tuyệt Kỹ [${sk.name}] gây tổng ${totalDmg} sát thương${isAoe ? ' toàn sân' : ` lên ${primaryTarget.name}`}!`,
       'adv'
     );
+    next = tryEnemyCounterattack(next, actor, targets);
   }
 
   return advanceToNextUnit(next);
