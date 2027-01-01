@@ -219,6 +219,7 @@ export default function App() {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [localIdentity, setLocalIdentity] = useState<AuthIdentity | null>(null);
   const [localCloudEnabled, setLocalCloudEnabled] = useState(false);
+  const [localStorageIssue, setLocalStorageIssue] = useState<'ok' | 'missing_url' | 'missing_key' | 'invalid_url' | ''>('');
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -338,12 +339,14 @@ export default function App() {
           data: {
             sessionToken?: string;
             storageMode?: 'supabase' | 'browser';
+            storageStatus?: 'ok' | 'missing_url' | 'missing_key' | 'invalid_url';
             user?: { uid: string; displayName: string; email: string } | null;
           } | null
         ) => {
           if (cancelled || !data) return;
           const isCloud = data.storageMode === 'supabase';
           setLocalCloudEnabled(isCloud);
+          setLocalStorageIssue(data.storageStatus || '');
           if (!data.user || !data.sessionToken) return;
           const token = data.sessionToken;
           setLocalIdentity({
@@ -578,6 +581,7 @@ export default function App() {
         sessionToken?: string;
         accountToken?: string;
         storageMode?: 'supabase' | 'browser';
+        storageStatus?: 'ok' | 'missing_url' | 'missing_key' | 'invalid_url';
         user?: { uid: string; displayName: string; email: string };
         message?: string;
       } = {};
@@ -600,6 +604,7 @@ export default function App() {
       }
       const isCloud = data.storageMode === 'supabase';
       setLocalCloudEnabled(isCloud);
+      setLocalStorageIssue(data.storageStatus || '');
       const token = data.sessionToken;
       setLocalIdentity({
         provider: 'local',
@@ -2912,6 +2917,7 @@ export default function App() {
             authError={authError}
             syncStatus={syncStatus}
             cloudSyncAvailable={localCloudEnabled}
+            cloudIssue={localStorageIssue}
             state={state}
             activeView={view}
             onLocalAuth={handleLocalAuth}

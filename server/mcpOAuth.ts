@@ -27,6 +27,7 @@ import {
   dbLoadGardenSave,
   dbUpsertGardenSave,
   dbUpsertGardenSnapshot,
+  getSupabaseConfigStatus,
   isSupabaseConfigured,
 } from './supabaseStore.ts';
 
@@ -435,13 +436,14 @@ function makeLocalEmail(usernameKey: string): string {
 }
 
 export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const storageMode = isSupabaseConfigured() ? 'supabase' : 'browser';
+  const storageStatus = getSupabaseConfigStatus();
+  const storageMode = storageStatus === 'ok' ? 'supabase' : 'browser';
 
   // Restore active local session from HttpOnly cookie on page reload
   if (req.method === 'GET') {
     const cookieToken = readCookie(req, LOCAL_SESSION_COOKIE);
     if (!cookieToken || !cookieToken.startsWith('vms_')) {
-      sendJson(res, 200, { user: null, storageMode });
+      sendJson(res, 200, { user: null, storageMode, storageStatus });
       return;
     }
     const parsed = verifyToken<{ uid: string; email: string; name: string }>(cookieToken, 'vms');
@@ -449,7 +451,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       sendJson(
         res,
         200,
-        { user: null, storageMode },
+        { user: null, storageMode, storageStatus },
         { 'Set-Cookie': buildSessionCookieHeader(req, '', 0) }
       );
       return;
@@ -458,6 +460,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       sessionToken: cookieToken,
       expiresIn: LOCAL_SESSION_TTL_SEC,
       storageMode,
+      storageStatus,
       user: {
         uid: parsed.uid,
         displayName: parsed.name || 'Người làm vườn',
@@ -616,6 +619,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
         sessionToken,
         accountToken,
         storageMode,
+        storageStatus,
         expiresIn: LOCAL_SESSION_TTL_SEC,
         user: {
           uid: record.uid,
@@ -726,6 +730,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       sessionToken,
       accountToken,
       storageMode,
+      storageStatus,
       expiresIn: LOCAL_SESSION_TTL_SEC,
       user: {
         uid: existing.uid,

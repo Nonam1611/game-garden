@@ -25,6 +25,7 @@ interface AccountModalProps {
   authError?: string;
   syncStatus: string;
   cloudSyncAvailable?: boolean;
+  cloudIssue?: 'ok' | 'missing_url' | 'missing_key' | 'invalid_url' | '';
   state: GameState;
   activeView?: ViewKey;
   onLocalAuth: (mode: 'register' | 'login', username: string, pin: string) => Promise<void>;
@@ -43,6 +44,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   authError,
   syncStatus,
   cloudSyncAvailable = false,
+  cloudIssue = '',
   state,
   activeView = 'home',
   onLocalAuth,
@@ -289,6 +291,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   ) : (
                     <>
                       Không cần email hay OAuth Firebase. Tài khoản được <strong className="text-[var(--ink)]">giữ đăng nhập 30 ngày &amp; lưu bền trên trình duyệt này</strong> (không mất khi reload hay máy chủ khởi động lại). Muốn sang thiết bị khác, dùng mã <strong>VM1/JSON</strong> hoặc tab <strong>Google (Cloud)</strong>.
+                      {cloudIssue && cloudIssue !== 'ok' && (
+                        <span className="block mt-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                          {cloudIssue === 'invalid_url'
+                            ? 'Lưu ý: Biến SUPABASE_URL trên máy chủ chưa đúng định dạng https://<id>.supabase.co.'
+                            : 'Lưu ý: Máy chủ hiện chưa nhận đủ biến SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY nên tài khoản chưa lưu lên Supabase.'}
+                        </span>
+                      )}
                     </>
                   )}
                 </div>

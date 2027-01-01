@@ -36,18 +36,47 @@ export interface DbGardenSnapshotRecord {
   updatedAt: string;
 }
 
+export type SupabaseConfigStatus = 'ok' | 'missing_url' | 'missing_key' | 'invalid_url';
+
+function cleanEnvValue(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function getSupabaseConfig(): { url: string; key: string } | null {
-  const rawUrl = (process.env['SUPABASE_URL'] || '').trim().replace(/\/+$/, '');
-  const rawKey = (
-    process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
-    process.env['SUPABASE_SECRET_KEY'] ||
-    ''
-  ).trim();
+  const rawUrl = cleanEnvValue(process.env['SUPABASE_URL']);
+  const rawKey = cleanEnvValue(
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_SECRET_KEY']
+  );
   if (!rawUrl || !rawKey) return null;
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(rawUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawUrl)) {
+  try {
+    const parsed = new URL(rawUrl);
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (parsed.protocol !== 'https:' && !isLocalHttp) return null;
+    if (!parsed.hostname) return null;
+    // Always normalize to origin so values copied from Data API (e.g. .../rest/v1) still work
+    return { url: parsed.origin, key: rawKey };
+  } catch {
     return null;
   }
-  return { url: rawUrl, key: rawKey };
+}
+
+export function getSupabaseConfigStatus(): SupabaseConfigStatus {
+  const rawUrl = cleanEnvValue(process.env['SUPABASE_URL']);
+  const rawKey = cleanEnvValue(
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_SECRET_KEY']
+  );
+  if (!rawUrl) return 'missing_url';
+  if (!rawKey) return 'missing_key';
+  return getSupabaseConfig() ? 'ok' : 'invalid_url';
 }
 
 export function isSupabaseConfigured(): boolean {
