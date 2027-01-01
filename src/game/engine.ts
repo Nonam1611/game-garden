@@ -1,4 +1,4 @@
-import { getPlantLevel, getPlantLevelBonuses, MAX_BATTLE_DECK, MAX_PLANT_LEVEL, MAX_SKILL_LEVEL } from './battle';
+import { getPlantLevel, getPlantLevelBonuses, MAX_BATTLE_DECK, MAX_PLANT_LEVEL, MAX_SKILL_LEVEL } from './battle.ts';
 import {
   BREAKTHROUGH_COSTS,
   BREED_RECIPES,
@@ -678,7 +678,16 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     },
     done: raw.done || {},
     weekly: raw.weekly ? { ...raw.weekly, claimed: raw.weekly.claimed || {} } : { claimed: {} },
-    stats: { ...createEmptyStats(), ...(raw.stats || {}) },
+    stats: {
+      ...createEmptyStats(),
+      ...(raw.stats || {}),
+      battleCleared: Array.isArray(raw.stats?.battleCleared)
+        ? Array.from(new Set(raw.stats.battleCleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= 100))).sort((a, b) => a - b)
+        : [],
+      battleWins: typeof raw.stats?.battleWins === 'number' && Number.isFinite(raw.stats.battleWins) && raw.stats.battleWins > 0
+        ? Math.floor(raw.stats.battleWins)
+        : 0,
+    },
     achClaimed: raw.achClaimed || {},
     books: { ...fallback.books, ...(raw.books || {}) },
     helpers: { ...createEmptyHelpers(), ...(raw.helpers || {}) },

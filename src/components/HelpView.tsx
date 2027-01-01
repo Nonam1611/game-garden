@@ -59,7 +59,7 @@ export const HelpView: React.FC<HelpViewProps> = ({
             <strong className="text-[var(--ink)]">Thu hoạch &amp; bán ở Chợ quê:</strong> Cây chín thu hoạch được nông sản và tặng kèm vé quay. Chợ quê có 3 món giá cao (+35%) và 3 đơn hàng thương lái mỗi ngày.
           </li>
           <li>
-            <strong className="text-[var(--ink)]">Quay thẻ, Level 100 &amp; 8 đặc tính gen:</strong> Quay thẻ qua 7 cấp độ (Thường → Vĩnh Hằng). Nâng Level tối đa 100 để tăng giá bán, tốc độ lớn và lực chiến chuẩn bị cho chế độ Chinh chiến; thẻ trùng dùng nâng 8 gen trong Sổ cây.
+            <strong className="text-[var(--ink)]">Quay thẻ, Level 100 &amp; 8 đặc tính gen:</strong> Quay thẻ qua 7 cấp độ (Thường → Vĩnh Hằng). Nâng Level tối đa 100 để tăng giá bán, tốc độ lớn và lực chiến trong chế độ Chinh chiến 100 ải; thẻ trùng dùng nâng 8 gen trong Sổ cây.
           </li>
           <li>
             <strong className="text-[var(--ink)]">Lai giống &amp; 30 công thức ẩn:</strong> Ghép 2 loài cây trong Phòng di truyền để mở khóa giống hiếm và thừa hưởng gen từ bố mẹ (gen h tăng tỉ lệ di truyền và đột biến).

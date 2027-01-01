@@ -1,14 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
-  Clock,
+  CheckCircle2,
   Crown,
   Heart,
+  Play,
+  RotateCcw,
   Search,
   Shield,
   Sparkles,
   Sword,
   Swords,
+  Trophy,
   Zap,
 } from 'lucide-react';
 import {
@@ -29,9 +32,11 @@ import {
   MAX_SKILL_LEVEL,
   SKILL_KIND_META,
 } from '../game/battle';
+import { createBattleSession, type BattleSession } from '../game/battleEngine';
 import { PLANTS, RESOURCE_NAMES, SKILL_MATS, SKILL_MAT_KEYS, TIERS } from '../game/data';
 import { getBreakthroughLevel, getEvolutionStars, getResourceAmount, getTraitLevels, hasEnoughCost } from '../game/engine';
-import type { GameState, ResourceKey, ViewKey } from '../game/types';
+import type { BattleStageDef, GameState, ResourceKey, ViewKey } from '../game/types';
+import { BattleArena } from './BattleArena';
 import { ResourceIcon } from './Icons';
 import { PlantArt } from './SceneFrame';
 
@@ -39,6 +44,11 @@ interface BattlePrepViewProps {
   state: GameState;
   onToggleDeck: (plantId: string) => void;
   onUpgradeSkill: (plantId: string, skillIdx: number) => void;
+  onClaimBattleRewards: (
+    stageIndex: number,
+    rewards: Partial<Record<ResourceKey, number>>,
+    isFirstClear: boolean
+  ) => void;
   onNavigate: (view: ViewKey) => void;
 }
 
@@ -46,6 +56,7 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
   state,
   onToggleDeck,
   onUpgradeSkill,
+  onClaimBattleRewards,
   onNavigate,
 }) => {
   const ownedIds = useMemo(() => Object.keys(state.lv), [state.lv]);
@@ -59,6 +70,55 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
   const [tierFilter, setTierFilter] = useState(-1);
   const [activeChapter, setActiveChapter] = useState(1);
   const [bossOnly, setBossOnly] = useState(false);
+  const [activeSession, setActiveSession] = useState<BattleSession | null>(null);
+  const [lastRewards, setLastRewards] = useState<Partial<Record<ResourceKey, number>> | null>(null);
+  const [lastFirstClear, setLastFirstClear] = useState(false);
+  const [deckNotice, setDeckNotice] = useState<string | null>(null);
+
+  const clearedList = useMemo(
+    () => (Array.isArray(state.stats?.battleCleared) ? state.stats.battleCleared : []),
+    [state.stats?.battleCleared]
+  );
+  const clearedSet = useMemo(() => new Set(clearedList), [clearedList]);
+  const clearedSetRef = useRef(clearedSet);
+  clearedSetRef.current = clearedSet;
+
+  const startStage = useCallback(
+    (stage: BattleStageDef) => {
+      if (deck.length === 0) {
+        setDeckNotice('Hãy chọn ít nhất 1 cây vào đội hình trước khi vào trận.');
+        return;
+      }
+      setDeckNotice(null);
+      setLastRewards(null);
+      setLastFirstClear(false);
+      setActiveSession(createBattleSession(state, stage, deck));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [deck, state]
+  );
+
+  const handleBattleFinish = useCallback(
+    (victory: boolean, stageIndex: number) => {
+      if (!victory) {
+        setLastRewards(null);
+        setLastFirstClear(false);
+        return;
+      }
+      const stage = BATTLE_STAGES.find((s) => s.index === stageIndex);
+      if (!stage) return;
+      const isFirst = !clearedSetRef.current.has(stageIndex);
+      const rewardMap: Partial<Record<ResourceKey, number>> = {};
+      for (const [rk, rawQty] of Object.entries(stage.previewRewards) as Array<[ResourceKey, number]>) {
+        if (!rawQty || rawQty <= 0) continue;
+        rewardMap[rk] = isFirst ? Math.round(rawQty) : Math.max(1, Math.round(rawQty * 0.35));
+      }
+      setLastFirstClear(isFirst);
+      setLastRewards(rewardMap);
+      onClaimBattleRewards(stageIndex, rewardMap, isFirst);
+    },
+    [onClaimBattleRewards]
+  );
 
   const activeFocusId = PLANTS[focusedId] && state.lv[focusedId] ? focusedId : deck[0] || ownedIds[0] || 'raumuong';
   const focusDef = PLANTS[activeFocusId];
@@ -131,32 +191,77 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
     return { label: 'Cân bằng hệ', cls: 'text-[var(--mut)]' };
   };
 
+  if (activeSession) {
+    return (
+      <BattleArena
+        session={activeSession}
+        onUpdateSession={setActiveSession}
+        onFinish={handleBattleFinish}
+        onExit={() => {
+          setActiveSession(null);
+          setLastRewards(null);
+          setLastFirstClear(false);
+        }}
+        onRetry={() => startStage(activeSession.stage)}
+        onNextStage={(nextIdx) => {
+          const nextStage = BATTLE_STAGES.find((s) => s.index === nextIdx);
+          if (nextStage) startStage(nextStage);
+        }}
+        lastRewards={lastRewards}
+        isFirstClear={lastFirstClear}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <section className="rounded-2xl border-2 border-amber-500/45 bg-gradient-to-br from-amber-500/12 via-[var(--paper)] to-sky-500/10 p-5 shadow-[0_4px_0_var(--line)]">
+      <section className="rounded-2xl border-2 border-emerald-500/45 bg-gradient-to-br from-emerald-500/12 via-[var(--paper)] to-amber-500/12 p-5 shadow-[0_4px_0_var(--line)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/18 text-amber-800 dark:text-amber-300 text-xs font-bold">
-              <Clock className="w-3.5 h-3.5" />
-              Đang chuẩn bị · Ra mắt giai đoạn sau
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/18 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
+              <Swords className="w-3.5 h-3.5" />
+              Đấu trường thẻ bài 3v3 · Đã kích hoạt
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[var(--ink)] flex items-center gap-2">
               <Swords className="w-6 h-6 text-amber-600" />
               Chinh chiến thẻ bài · {BATTLE_STAGES.length} ải
             </h2>
             <p className="text-sm text-[var(--mut)] leading-relaxed">
-              Sắp xếp đội hình 3 cây theo <strong>hệ khắc chế 7 nguyên tố</strong>, nâng cấp cả <strong>4 kĩ năng</strong> (Lv.1 → Lv.{MAX_SKILL_LEVEL}) bằng nguyên liệu mới và khám phá <strong>{BATTLE_CHAPTERS.length} chương / {BATTLE_STAGES.length} ải</strong> thử thách theo lượt.
+              Sắp xếp đội hình 3 cây theo <strong>hệ khắc chế 7 nguyên tố</strong>, nâng cấp cả <strong>4 kĩ năng</strong> (Lv.1 → Lv.{MAX_SKILL_LEVEL}) bằng nguyên liệu mới và chinh phục <strong>{BATTLE_CHAPTERS.length} chương / {BATTLE_STAGES.length} ải</strong> theo lượt ngay bây giờ.
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-bold tabular-nums">
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {clearedList.length}/{BATTLE_STAGES.length} ải đã vượt
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                <Trophy className="w-3.5 h-3.5" />
+                {state.stats?.battleWins || 0} trận thắng
+              </span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
+              onClick={() => {
+                const nextUn = BATTLE_STAGES.find((s) => !clearedSet.has(s.index)) || BATTLE_STAGES[0];
+                startStage(nextUn);
+              }}
+              className="btn-tactile px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-[0_3px_0_#b45309] cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Vào ải tiếp theo
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('shop')}
               className="btn-tactile px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-bold shadow-[0_3px_0_#5b21b6] cursor-pointer"
             >
               Mua nguyên liệu kĩ năng
             </button>
             <button
+              type="button"
               onClick={() => onNavigate('book')}
               className="btn-tactile px-4 py-2 rounded-xl bg-[var(--green)] text-white text-xs font-bold shadow-[0_3px_0_var(--green-dark)] cursor-pointer"
             >
@@ -164,6 +269,11 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
             </button>
           </div>
         </div>
+        {deckNotice && (
+          <div className="mt-3 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs font-bold">
+            {deckNotice}
+          </div>
+        )}
       </section>
 
       {/* Skill Upgrade Materials Pouch */}
@@ -248,7 +358,7 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-extrabold font-display text-[var(--ink)]">
-            Đội hình chuẩn bị ({deck.length}/{MAX_BATTLE_DECK} thẻ)
+            Đội hình xuất trận ({deck.length}/{MAX_BATTLE_DECK} thẻ)
           </h3>
           <span className="text-xs text-[var(--mut)]">Nhấn vào từng thẻ để xem &amp; nâng cấp 4 kĩ năng.</span>
         </div>
@@ -564,6 +674,7 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {BATTLE_CHAPTERS.map((ch) => {
               const active = activeChapter === ch.index;
+              const chCleared = BATTLE_STAGES.filter((s) => s.chapter === ch.index && clearedSet.has(s.index)).length;
               return (
                 <button
                   key={ch.index}
@@ -576,7 +687,9 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
                   }`}
                   style={active ? { background: `linear-gradient(135deg, ${ch.colorFrom}, ${ch.colorTo})` } : undefined}
                 >
-                  <div className="text-xs font-extrabold whitespace-nowrap">Ch.{ch.index}</div>
+                  <div className="text-xs font-extrabold whitespace-nowrap tabular-nums">
+                    Ch.{ch.index} · {chCleared}/10
+                  </div>
                   <div className={`text-[10px] whitespace-nowrap ${active ? 'opacity-90' : 'text-[var(--mut)]'}`}>
                     {ch.subtitle}
                   </div>
@@ -595,11 +708,12 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
         <div className="grid gap-3 md:grid-cols-2">
           {visibleStages.map((stage) => {
             const matchup = getDeckStageAdvantage(stage.enemies);
+            const cleared = clearedSet.has(stage.index);
             return (
               <div
                 key={stage.id}
                 className={`rounded-2xl border bg-[var(--paper)] overflow-hidden shadow-[0_3px_0_var(--line)] flex flex-col ${
-                  stage.isBoss ? 'border-amber-500/70' : 'border-[var(--line)]'
+                  stage.isBoss ? 'border-amber-500/70' : cleared ? 'border-emerald-500/55' : 'border-[var(--line)]'
                 }`}
               >
                 <div
@@ -609,12 +723,13 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
                   <div className="min-w-0">
                     <div className="font-display font-extrabold text-sm sm:text-base flex items-center gap-1.5 truncate">
                       {stage.isBoss && <Crown className="w-4 h-4 text-amber-200 shrink-0" />}
+                      {cleared && <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />}
                       {stage.name}
                     </div>
                     <div className="text-[11px] opacity-90">{stage.biome} · Giới hạn {stage.turnsLimit} lượt</div>
                   </div>
                   <span className="text-[10px] font-bold bg-black/25 rounded-lg px-2 py-1 whitespace-nowrap">
-                    {stage.isBoss ? 'Ải Trùm' : `Ải #${stage.index}`}
+                    {cleared ? 'Đã vượt' : stage.isBoss ? 'Ải Trùm' : `Ải #${stage.index}`}
                   </span>
                 </div>
 
@@ -646,19 +761,34 @@ export const BattlePrepView: React.FC<BattlePrepViewProps> = ({
                   </div>
 
                   <div className="pt-2 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-[var(--ink)] tabular-nums">
-                      {Object.entries(stage.previewRewards).map(([rk, qty]) => (
-                        <span key={rk} className="inline-flex items-center gap-0.5" title={RESOURCE_NAMES[rk as ResourceKey]}>
-                          <ResourceIcon type={rk as ResourceKey} className="w-3.5 h-3.5" />
-                          {qty}
-                        </span>
-                      ))}
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-[var(--ink)] tabular-nums">
+                        {Object.entries(stage.previewRewards).map(([rk, qty]) => (
+                          <span key={rk} className="inline-flex items-center gap-0.5" title={RESOURCE_NAMES[rk as ResourceKey]}>
+                            <ResourceIcon type={rk as ResourceKey} className="w-3.5 h-3.5" />
+                            {qty}
+                          </span>
+                        ))}
+                      </div>
+                      {matchup && (
+                        <div className={`text-[10px] font-bold whitespace-nowrap ${matchup.cls}`}>
+                          {matchup.label}
+                        </div>
+                      )}
                     </div>
-                    {matchup && (
-                      <span className={`text-[11px] font-bold whitespace-nowrap ${matchup.cls}`}>
-                        {matchup.label}
-                      </span>
-                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => startStage(stage)}
+                      className={`btn-tactile px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+                        cleared
+                          ? 'bg-[var(--paper-alt)] text-[var(--ink)] border border-[var(--line)] hover:border-emerald-600'
+                          : 'bg-[var(--green)] text-white shadow-[0_3px_0_var(--green-dark)]'
+                      }`}
+                    >
+                      {cleared ? <RotateCcw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                      {cleared ? 'Đấu lại' : 'Vào trận'}
+                    </button>
                   </div>
                 </div>
               </div>

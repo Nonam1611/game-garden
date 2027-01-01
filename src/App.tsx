@@ -1863,6 +1863,43 @@ export default function App() {
     });
   };
 
+  const handleClaimBattleRewards = (
+    stageIndex: number,
+    rewards: Partial<Record<ResourceKey, number>>,
+    isFirstClear: boolean
+  ) => {
+    setState((prev) => {
+      let next: GameState = { ...prev };
+      let coinGain = 0;
+      let essenceGain = 0;
+      for (const [rk, rawQty] of Object.entries(rewards) as Array<[ResourceKey, number]>) {
+        const qty = Math.max(0, Math.round(rawQty || 0));
+        if (qty <= 0) continue;
+        next = addResource(next, rk, qty);
+        if (rk === 'coin') coinGain += qty;
+        if (rk === 'essence') essenceGain += qty;
+      }
+      const prevCleared = Array.isArray(prev.stats.battleCleared) ? prev.stats.battleCleared : [];
+      const clearedSet = new Set(prevCleared);
+      clearedSet.add(stageIndex);
+      next.stats = {
+        ...next.stats,
+        battleCleared: Array.from(clearedSet).sort((a, b) => a - b),
+        battleWins: (prev.stats.battleWins || 0) + 1,
+        totalCoinEarned: (next.stats.totalCoinEarned || 0) + coinGain,
+        totalEssenceEarned: (next.stats.totalEssenceEarned || 0) + essenceGain,
+      };
+      sfx(isFirstClear ? 'pullMythic' : 'harvest');
+      notify(
+        isFirstClear
+          ? `Vượt lần đầu Ải #${stageIndex}! Đã nhận 100% thưởng chiến thắng.`
+          : `Chiến thắng Ải #${stageIndex}! Đã nhận thưởng càn quét (35%).`
+      );
+      markDirty();
+      return next;
+    });
+  };
+
   // --- Book & Gene Upgrade Actions ---
   const handleUpgradeTrait = (plantId: string, traitIdx: number) => {
     setState((prev) => {
@@ -2887,6 +2924,7 @@ export default function App() {
             state={state}
             onToggleDeck={handleToggleBattleDeck}
             onUpgradeSkill={handleUpgradeSkill}
+            onClaimBattleRewards={handleClaimBattleRewards}
             onNavigate={navigate}
           />
         )}

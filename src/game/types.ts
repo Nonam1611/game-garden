@@ -296,6 +296,8 @@ export interface LifetimeStats {
   totalEvolution?: number;
   totalSpecialFertUsed?: number;
   totalCompatHarvest?: number;
+  battleCleared?: number[];
+  battleWins?: number;
 }
 
 export interface AfkState {
