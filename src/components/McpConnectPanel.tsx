@@ -203,9 +203,16 @@ export const McpConnectPanel: React.FC<McpConnectPanelProps> = ({
         },
         body: JSON.stringify({ snapshot, uiSnapshot }),
       });
-      const data = (await resp.json()) as { linkCode?: string; message?: string };
+      const rawText = await resp.text();
+      let data: { linkCode?: string; message?: string } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        setLinkStatus(`Máy chủ /api/mcp/link-token phản hồi không hợp lệ (HTTP ${resp.status}).`);
+        return;
+      }
       if (!resp.ok || !data.linkCode) {
-        setLinkStatus(data.message || 'Không tạo được mã liên kết lúc này.');
+        setLinkStatus(data.message || `Không tạo được mã liên kết lúc này (HTTP ${resp.status}).`);
         return;
       }
       setLinkCode(data.linkCode);

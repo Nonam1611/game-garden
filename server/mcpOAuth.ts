@@ -385,7 +385,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   }
 
   const usernameKey = normalizeUsernameKey(rawName);
-  const ipKey = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+  const ipKey = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local')
     .split(',')[0]
     .trim();
   const limitKey = `${usernameKey}:${ipKey}`;

@@ -1,9 +1,12 @@
 import { PLANTS } from './data';
 
+const SVG_CACHE_MAX = 240;
+const svgTemplateCache = new Map<string, string>();
+
 /**
- * Generates crisp procedural botanical SVG markup for any of the 50 plants.
+ * Generates crisp procedural botanical SVG markup for any of the 150 plants.
  * Scales smoothly from seed -> sprout -> budding -> ripe, reacts to moisture and health,
- * and supports variant palette swaps for rare species.
+ * and caches quantized templates to minimize CPU regeneration and RAM churn.
  */
 export function buildPlantSvgMarkup(params: {
   id: string;
@@ -16,23 +19,48 @@ export function buildPlantSvgMarkup(params: {
   const def = PLANTS[rawId];
   if (!def) return '';
 
-  const g = Math.min(1, Math.max(0, growth / def.days));
-  const id = def.variantOf || rawId;
+  const gRaw = Math.min(1, Math.max(0, growth / def.days));
+  // Quantize to 20 discrete visual steps so minor AFK ticks reuse the exact cached markup
+  const g = gRaw >= 1 ? 1 : Math.round(gRaw * 20) / 20;
   const sick = health < 2;
+  const cacheKey = `${rawId}|${g}|${sick ? 1 : 0}|${watered ? 1 : 0}`;
+  const cached = svgTemplateCache.get(cacheKey);
+  if (cached !== undefined) {
+    // Refresh LRU order
+    svgTemplateCache.delete(cacheKey);
+    svgTemplateCache.set(cacheKey, cached);
+    return cached.replaceAll('__UID__', uid);
+  }
+
+  const template = buildPlantSvgTemplate(rawId, def, g, sick, watered);
+  if (svgTemplateCache.size >= SVG_CACHE_MAX) {
+    const oldest = svgTemplateCache.keys().next().value;
+    if (oldest !== undefined) svgTemplateCache.delete(oldest);
+  }
+  svgTemplateCache.set(cacheKey, template);
+  return template.replaceAll('__UID__', uid);
+}
+
+function buildPlantSvgTemplate(
+  rawId: string,
+  def: (typeof PLANTS)[string],
+  g: number,
+  sick: boolean,
+  watered: boolean
+): string {
+  const id = def.variantOf || rawId;
   const c = sick ? '#a8923c' : '#3b8f4a';
   const c2 = sick ? '#bda650' : '#57a95a';
   const ripe = g >= 1;
 
-  // Unique gradient IDs so multiple plants in the same view don't collide
-  const l1 = `l1-${uid}`;
-  const l2 = `l2-${uid}`;
-  const pot = `pot-${uid}`;
-  const sh = `sh-${uid}`;
+  // Placeholder IDs swapped cheaply per instance so gradients never collide in the DOM
+  const l1 = 'l1-__UID__';
+  const l2 = 'l2-__UID__';
+  const sh = 'sh-__UID__';
 
   const defs = `<defs>
     <linearGradient id="${l1}" x2="0" y2="1"><stop stop-color="#8fd14f"/><stop offset="1" stop-color="#256b2c"/></linearGradient>
     <linearGradient id="${l2}" x2="0" y2="1"><stop stop-color="#b9e36a"/><stop offset="1" stop-color="#41913a"/></linearGradient>
-    <linearGradient id="${pot}"><stop stop-color="#e9915c"/><stop offset=".55" stop-color="#c7623a"/><stop offset="1" stop-color="#873a22"/></linearGradient>
     <radialGradient id="${sh}" cx=".35" cy=".3" r=".75"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".35"/></radialGradient>
   </defs>`;
 
@@ -70,7 +98,7 @@ export function buildPlantSvgMarkup(params: {
   let b = '';
   let front = '';
 
-  if (growth < 0.8 && g < 0.08) {
+  if (g * def.days < 0.8 && g < 0.08) {
     b = `<ellipse cx="150" cy="227" rx="8" ry="5" fill="#d9b27c" stroke="#8a5a2b" stroke-width="1"/>`;
   } else if (g < 0.22) {
     b = T('M150 230Q147 218 150 205', 3) + L(150, 207, 18, -155, c2) + L(150, 207, 18, -25, c2);

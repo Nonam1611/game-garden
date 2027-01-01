@@ -22,6 +22,8 @@ interface BookViewProps {
   onQuickSow: (plantId: string) => void;
 }
 
+const PAGE_SIZE = 30;
+
 export const BookView: React.FC<BookViewProps> = ({
   state,
   onUpgradeTrait,
@@ -31,6 +33,7 @@ export const BookView: React.FC<BookViewProps> = ({
   const [tierFilter, setTierFilter] = useState<number>(-1);
   const [ownedOnly, setOwnedOnly] = useState<'all' | 'owned' | 'locked'>('all');
   const [query, setQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const ownedCount = Object.keys(state.lv).length;
@@ -49,6 +52,11 @@ export const BookView: React.FC<BookViewProps> = ({
       return true;
     }).sort((a, b) => PLANTS[a].tier - PLANTS[b].tier || PLANTS[a].n.localeCompare(PLANTS[b].n, 'vi'));
   }, [query, tierFilter, ownedOnly, state.lv]);
+
+  const visibleIds = useMemo(
+    () => filteredIds.slice(0, visibleCount),
+    [filteredIds, visibleCount]
+  );
 
   const selDef = selectedId ? PLANTS[selectedId] : null;
   const selOwned = selectedId ? Boolean(state.lv[selectedId]) : false;
@@ -72,7 +80,10 @@ export const BookView: React.FC<BookViewProps> = ({
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleCount(PAGE_SIZE);
+            }}
             placeholder="Tìm trong 150 loài..."
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--paper)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)]"
           />
@@ -82,7 +93,10 @@ export const BookView: React.FC<BookViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl">
           <button
-            onClick={() => setTierFilter(-1)}
+            onClick={() => {
+              setTierFilter(-1);
+              setVisibleCount(PAGE_SIZE);
+            }}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
               tierFilter === -1 ? 'bg-[var(--green)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
             }`}
@@ -92,7 +106,10 @@ export const BookView: React.FC<BookViewProps> = ({
           {TIERS.map((t) => (
             <button
               key={t.index}
-              onClick={() => setTierFilter(t.index)}
+              onClick={() => {
+                setTierFilter(t.index);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                 tierFilter === t.index ? 'text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
@@ -107,7 +124,10 @@ export const BookView: React.FC<BookViewProps> = ({
           {([['all', 'Mọi thẻ'], ['owned', 'Đã có'], ['locked', 'Chưa mở']] as const).map(([k, label]) => (
             <button
               key={k}
-              onClick={() => setOwnedOnly(k)}
+              onClick={() => {
+                setOwnedOnly(k);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${
                 ownedOnly === k ? 'bg-[var(--wood)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
@@ -119,7 +139,7 @@ export const BookView: React.FC<BookViewProps> = ({
       </div>
 
       <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-        {filteredIds.map((id) => {
+        {visibleIds.map((id) => {
           const def = PLANTS[id];
           const tier = TIERS[def.tier];
           const owned = Boolean(state.lv[id]);
@@ -169,6 +189,21 @@ export const BookView: React.FC<BookViewProps> = ({
           );
         })}
       </div>
+
+      {filteredIds.length > visibleCount && (
+        <div className="flex flex-col items-center gap-2 pt-2">
+          <p className="text-xs text-[var(--mut)] tabular-nums">
+            Đang hiển thị {visibleIds.length} / {filteredIds.length} loài (tối ưu RAM)
+          </p>
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+            className="btn-tactile px-5 py-2.5 rounded-xl bg-[var(--paper)] border border-[var(--line)] text-sm font-bold text-[var(--ink)] shadow-[0_3px_0_var(--line)] hover:border-[var(--green)] cursor-pointer"
+          >
+            Xem thêm {Math.min(PAGE_SIZE, filteredIds.length - visibleCount)} loài
+          </button>
+        </div>
+      )}
 
       {filteredIds.length === 0 && (
         <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-8 text-center text-sm text-[var(--mut)]">

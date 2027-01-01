@@ -12,7 +12,7 @@ import {
   THREAT_KEYS,
   TIERS,
   WEATHER_INFO,
-} from './data';
+} from './data.ts';
 import type {
   AfkSummary,
   GameState,
@@ -321,9 +321,9 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     plots: Array.isArray(raw.plots)
       ? raw.plots.map((p) => (p && PLANTS[p.id] ? p : null))
       : fallback.plots,
-    pullHistory: Array.isArray(raw.pullHistory) ? raw.pullHistory : [],
+    pullHistory: Array.isArray(raw.pullHistory) ? raw.pullHistory.slice(0, 40) : [],
     discoveredRecipes: Array.isArray(raw.discoveredRecipes) ? raw.discoveredRecipes : [],
-    breedHistory: Array.isArray(raw.breedHistory) ? raw.breedHistory : [],
+    breedHistory: Array.isArray(raw.breedHistory) ? raw.breedHistory.slice(0, 25) : [],
     orders: Array.isArray(raw.orders) ? raw.orders : [],
   };
 

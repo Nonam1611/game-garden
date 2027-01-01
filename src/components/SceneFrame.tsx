@@ -13,7 +13,7 @@ interface PlantArtProps {
   sway?: boolean;
 }
 
-export const PlantArt: React.FC<PlantArtProps> = ({
+export const PlantArt: React.FC<PlantArtProps> = React.memo(({
   id,
   growth,
   health = 5,
@@ -26,17 +26,23 @@ export const PlantArt: React.FC<PlantArtProps> = ({
   const uid = reactId.replace(/[^a-zA-Z0-9]/g, '');
   const def = PLANTS[id];
   const actualGrowth = growth ?? def?.days ?? 10;
+  const stageBucket = def
+    ? actualGrowth >= def.days
+      ? 20
+      : Math.round(Math.min(1, Math.max(0, actualGrowth / def.days)) * 20)
+    : 20;
+  const isSick = health < 2;
 
   const svgBody = useMemo(
     () =>
       buildPlantSvgMarkup({
         id,
-        growth: actualGrowth,
-        health,
+        growth: def ? (stageBucket / 20) * def.days : actualGrowth,
+        health: isSick ? 1 : 5,
         watered,
         uid,
       }),
-    [id, actualGrowth, health, watered, uid]
+    [id, def, stageBucket, isSick, watered, uid, actualGrowth]
   );
 
   if (!def) return null;
@@ -57,7 +63,7 @@ export const PlantArt: React.FC<PlantArtProps> = ({
       dangerouslySetInnerHTML={{ __html: svgBody }}
     />
   );
-};
+});
 
 interface SceneFrameProps {
   sky: WeatherKey | 'night';
@@ -66,7 +72,7 @@ interface SceneFrameProps {
   children: React.ReactNode;
 }
 
-export const SceneFrame: React.FC<SceneFrameProps> = ({
+export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
   sky,
   className = '',
   compact = false,
@@ -143,4 +149,4 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
       {isRain && <div aria-hidden="true" className="rain-layer absolute inset-0 pointer-events-none z-20" />}
     </div>
   );
-};
+});

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -26,13 +26,6 @@ import {
   Sun,
   User,
 } from 'lucide-react';
-import { AccountModal } from './components/AccountModal';
-import { BookView } from './components/BookView';
-import { CareGuideView } from './components/CareGuideView';
-import { GachaView } from './components/GachaView';
-import { GardenView, PlantCareView, SeedPickerView } from './components/GardenView';
-import { GeneLabView } from './components/GeneLabView';
-import { HelpView } from './components/HelpView';
 import { HomeView } from './components/HomeView';
 import {
   BananaIcon,
@@ -43,11 +36,22 @@ import {
   GrassIcon,
   TicketIcon,
 } from './components/Icons';
-import { MarketView } from './components/MarketView';
-import { MixView } from './components/MixView';
-import { PuzzlesView } from './components/PuzzlesView';
-import { ShopView } from './components/ShopView';
-import { TasksView } from './components/TasksView';
+
+// Lazy-loaded routes & modal to keep initial bundle small and low-RAM
+const AccountModal = lazy(() => import('./components/AccountModal').then((m) => ({ default: m.AccountModal })));
+const BookView = lazy(() => import('./components/BookView').then((m) => ({ default: m.BookView })));
+const CareGuideView = lazy(() => import('./components/CareGuideView').then((m) => ({ default: m.CareGuideView })));
+const GachaView = lazy(() => import('./components/GachaView').then((m) => ({ default: m.GachaView })));
+const GardenView = lazy(() => import('./components/GardenView').then((m) => ({ default: m.GardenView })));
+const PlantCareView = lazy(() => import('./components/GardenView').then((m) => ({ default: m.PlantCareView })));
+const SeedPickerView = lazy(() => import('./components/GardenView').then((m) => ({ default: m.SeedPickerView })));
+const GeneLabView = lazy(() => import('./components/GeneLabView').then((m) => ({ default: m.GeneLabView })));
+const HelpView = lazy(() => import('./components/HelpView').then((m) => ({ default: m.HelpView })));
+const MarketView = lazy(() => import('./components/MarketView').then((m) => ({ default: m.MarketView })));
+const MixView = lazy(() => import('./components/MixView').then((m) => ({ default: m.MixView })));
+const PuzzlesView = lazy(() => import('./components/PuzzlesView').then((m) => ({ default: m.PuzzlesView })));
+const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
+const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
 import { auth, googleProvider, testFirestoreConnection } from './firebase';
 import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
@@ -163,15 +167,37 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 4400);
   }, []);
 
+  // Clear toast timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
   // One-time Firestore connection health check
   useEffect(() => {
     testFirestoreConnection();
   }, []);
 
-  // Persist local state on change
+  // Debounced local persistence (avoids synchronous JSON.stringify on every rapid click/tick)
   useEffect(() => {
-    saveState(state);
+    const t = window.setTimeout(() => saveState(state), 600);
+    return () => window.clearTimeout(t);
   }, [state]);
+
+  // Flush latest state immediately when closing or hiding tab
+  useEffect(() => {
+    const flush = () => saveState(latestStateRef.current);
+    const onVis = () => {
+      if (document.hidden) flush();
+    };
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -282,10 +308,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [authReady, user, dirtyRev]);
 
-  // Real-time and fast simulation tick
+  // Real-time and fast simulation tick (paused while tab is hidden; catches up on return)
   useEffect(() => {
-    const intervalMs = state.fast ? 2000 : 25000;
-    const id = window.setInterval(() => {
+    const runTick = () => {
       setState((prev) => {
         const { state: next, afkSummary } = advanceTickWithReport(prev);
         if (afkSummary && (afkSummary.autoWatered > 0 || afkSummary.autoHarvested > 0)) {
@@ -298,8 +323,22 @@ export default function App() {
         }
         return next;
       });
+    };
+
+    const intervalMs = state.fast ? 2000 : 25000;
+    const id = window.setInterval(() => {
+      if (!document.hidden) runTick();
     }, intervalMs);
-    return () => window.clearInterval(id);
+
+    const onVisible = () => {
+      if (!document.hidden) runTick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [state.fast]);
 
   const navigate = useCallback((next: ViewKey) => {
@@ -324,13 +363,22 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode, username, pin }),
       });
-      const data = (await resp.json()) as {
+      const rawText = await resp.text();
+      let data: {
         sessionToken?: string;
         user?: { uid: string; displayName: string; email: string };
         message?: string;
-      };
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        const msg = `Máy chủ /api/auth/local phản hồi không hợp lệ (HTTP ${resp.status}). Hãy đảm bảo bản mới đã được deploy lên Vercel.`;
+        setAuthError(msg);
+        notify(msg);
+        return;
+      }
       if (!resp.ok || !data.sessionToken || !data.user) {
-        const msg = data.message || 'Không thể đăng nhập tài khoản nội bộ.';
+        const msg = data.message || `Không thể đăng nhập tài khoản nội bộ (HTTP ${resp.status}).`;
         setAuthError(msg);
         notify(msg);
         return;
@@ -1606,6 +1654,13 @@ export default function App() {
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-8 text-center text-sm text-[var(--mut)]">
+              Đang tải màn hình...
+            </div>
+          }
+        >
         {view === 'home' && (
           <HomeView
             state={state}
@@ -1766,6 +1821,7 @@ export default function App() {
             onResetGame={handleResetGame}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
@@ -1790,23 +1846,27 @@ export default function App() {
         })}
       </nav>
 
-      {/* Personal Account Modal */}
-      <AccountModal
-        open={accountOpen}
-        onClose={() => setAccountOpen(false)}
-        user={activeIdentity}
-        authBusy={authBusy}
-        authError={authError}
-        syncStatus={syncStatus}
-        state={state}
-        activeView={view}
-        onLocalAuth={handleLocalAuth}
-        onSignInGoogle={handleSignIn}
-        onSignOut={handleSignOut}
-        onUploadCloud={handleUploadCloud}
-        onDownloadCloud={handleDownloadCloud}
-        onImportState={handleImportState}
-      />
+      {/* Personal Account Modal (loaded only when opened) */}
+      {accountOpen && (
+        <Suspense fallback={null}>
+          <AccountModal
+            open={accountOpen}
+            onClose={() => setAccountOpen(false)}
+            user={activeIdentity}
+            authBusy={authBusy}
+            authError={authError}
+            syncStatus={syncStatus}
+            state={state}
+            activeView={view}
+            onLocalAuth={handleLocalAuth}
+            onSignInGoogle={handleSignIn}
+            onSignOut={handleSignOut}
+            onUploadCloud={handleUploadCloud}
+            onDownloadCloud={handleDownloadCloud}
+            onImportState={handleImportState}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

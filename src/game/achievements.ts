@@ -1,4 +1,4 @@
-import { PLANT_IDS, PLANTS } from './data';
+import { PLANT_IDS, PLANTS } from './data.ts';
 import type { AchievementDef, GameState, ResourceKey } from './types';
 
 function countOwnedByTier(s: GameState, tier: number): number {
