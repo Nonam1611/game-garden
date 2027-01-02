@@ -76,6 +76,9 @@ import { auth, googleProvider, testFirestoreConnection } from './firebase';
 import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
 import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
+import { buildCompactSave } from './game/compactSave';
+import { decideSync, isPristine, markLocalChange, readMeta, switchOwner, writeMeta } from './game/syncPolicy';
+import { SyncConflictModal } from './components/SyncConflictModal';
 import {
   getBatchLevelUpCost,
   getPlantLevel,
@@ -208,6 +211,45 @@ function saveLocalAccountToken(username: string, accountToken: string): void {
   }
 }
 
+type SyncMode = 'auto' | 'forceUpload' | 'forceDownload';
+
+interface RemoteSave {
+  uid: string;
+  load(): Promise<{ saveData: Partial<GameState>; updatedAt: string } | null>;
+  save(state: GameState): Promise<string>;
+}
+
+const firestoreRemote = (uid: string): RemoteSave => ({
+  uid,
+  load: () => loadCloudSave(uid),
+  save: (state) => saveCloudSave(uid, state),
+});
+
+function supabaseRemote(uid: string, token: string): RemoteSave {
+  const call = async (init: RequestInit) => {
+    const resp = await fetch('/api/garden/save', {
+      credentials: 'same-origin',
+      ...init,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (!resp.ok) throw new Error('sync_failed');
+    return resp.json();
+  };
+  return {
+    uid,
+    load: async () => (await call({ method: 'GET' })).save ?? null,
+    save: async (state) => {
+      const payload = JSON.stringify(state).length > 170_000 ? buildCompactSave(state) : state;
+      return (
+        await call({
+          method: 'POST',
+          body: JSON.stringify({ saveData: payload, ownedCount: Object.keys(state.lv).length, coin: state.coin }),
+        })
+      ).updatedAt;
+    },
+  };
+}
+
 export default function App() {
   const initialBootRef = useRef<{ state: GameState; afkSummary?: AfkSummary } | null>(null);
   if (!initialBootRef.current) {
@@ -262,7 +304,16 @@ export default function App() {
   const latestStateRef = useRef<GameState>(state);
   latestStateRef.current = state;
 
+  const [conflict, setConflict] = useState<{
+    remote: RemoteSave;
+    cloud: GameState;
+    updatedAt: string;
+  } | null>(null);
+  const conflictRef = useRef(false);
+  const syncQueue = useRef<Promise<unknown>>(Promise.resolve());
+
   const markDirty = useCallback(() => {
+    markLocalChange(window.localStorage);
     setDirtyRev((r) => r + 1);
   }, []);
 
@@ -284,63 +335,93 @@ export default function App() {
     testFirestoreConnection();
   }, []);
 
-  const syncLocalFromCloud = useCallback(
-    async (token: string, mode: 'loadOrInit' | 'forceDownload' | 'forceUpload') => {
-      try {
-        if (mode === 'forceUpload') {
-          const cur = latestStateRef.current;
-          const resp = await fetch('/api/garden/save', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              saveData: cur,
-              ownedCount: Object.keys(cur.lv).length,
-              coin: cur.coin,
-            }),
-          });
-          if (!resp.ok) throw new Error('upload_failed');
-          setSyncStatus(
-            `Đã lưu lên Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
-          );
-          return true;
-        }
+  const replaceState = useCallback((next: GameState) => {
+    latestStateRef.current = next;
+    setState(next);
+    saveState(next);
+  }, []);
 
-        const resp = await fetch('/api/garden/save', {
-          method: 'GET',
-          credentials: 'same-origin',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!resp.ok) throw new Error('download_failed');
-        const data = (await resp.json()) as {
-          save?: { saveData?: Record<string, unknown> } | null;
-        };
-        if (data.save?.saveData) {
-          const { state: synced, afkSummary } = advanceTickWithReport(
-            hydrateState(data.save.saveData)
-          );
-          setState(synced);
+  // Mọi lần đồng bộ chạy lần lượt, và chỉ ghi đè khi biết chắc không làm mất thao tác nào
+  const syncWith = useCallback(
+    (remote: RemoteSave, mode: SyncMode): Promise<boolean> => {
+      const run = async (): Promise<boolean> => {
+        if (mode === 'auto' && conflictRef.current) return false;
+        const store = window.localStorage;
+        const owner = switchOwner(store, remote.uid, latestStateRef.current, createInitialState);
+        if (owner.switched) replaceState(advanceTickWithReport(owner.state).state);
+
+        const before = readMeta(store);
+        const cloud = mode === 'forceUpload' ? null : await remote.load();
+        let action =
+          mode === 'forceUpload'
+            ? 'upload'
+            : mode === 'forceDownload'
+              ? cloud ? 'download' : 'noop'
+              : decideSync({
+                  meta: readMeta(store),
+                  cloudUpdatedAt: cloud?.updatedAt ?? null,
+                  pristine: isPristine(latestStateRef.current, before),
+                });
+        // Người chơi vừa thao tác trong lúc đang tải: không tự ghi đè
+        if (mode === 'auto' && action === 'download' && readMeta(store).rev !== before.rev) action = 'conflict';
+
+        if (action === 'upload') {
+          const { rev } = readMeta(store);
+          const updatedAt = await remote.save(latestStateRef.current);
+          writeMeta(store, { base: updatedAt, dirty: readMeta(store).rev !== rev });
+        } else if (action === 'download' && cloud) {
+          const { state: synced, afkSummary } = advanceTickWithReport(hydrateState(cloud.saveData));
+          replaceState(synced);
           if (afkSummary) setAfkReport(afkSummary);
-          setSyncStatus(
-            `Đã tải từ Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
-          );
-          return true;
+          writeMeta(store, { base: cloud.updatedAt, dirty: false });
+        } else if (action === 'conflict' && cloud) {
+          conflictRef.current = true;
+          setConflict({ remote, cloud: hydrateState(cloud.saveData), updatedAt: cloud.updatedAt });
+          setSyncStatus('Cần chọn bản lưu muốn giữ');
+          return false;
+        } else if (mode === 'forceDownload') {
+          setSyncStatus('Chưa có bản lưu trên đám mây');
+          return false;
         }
-        if (mode === 'loadOrInit') {
-          return await syncLocalFromCloud(token, 'forceUpload');
-        }
-        setSyncStatus('Chưa có bản lưu trên Supabase');
+        setSyncStatus(
+          `Đã đồng bộ lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+        );
+        return true;
+      };
+      const next = syncQueue.current.then(run).catch(() => {
+        setSyncStatus('Lỗi đồng bộ (đã lưu trên máy)');
         return false;
-      } catch {
-        setSyncStatus('Lỗi đồng bộ Supabase (đã lưu trên máy)');
-        return false;
-      }
+      });
+      syncQueue.current = next;
+      return next;
     },
-    []
+    [replaceState]
   );
+
+  const syncLocalFromCloud = useCallback(
+    (uid: string, token: string, mode: SyncMode) => syncWith(supabaseRemote(uid, token), mode),
+    [syncWith]
+  );
+
+  const resolveConflict = (useCloud: boolean) => {
+    if (!conflict) return;
+    const { remote, cloud, updatedAt } = conflict;
+    const loser = useCloud ? latestStateRef.current : cloud;
+    try {
+      window.localStorage.setItem('vuonmam4-conflict-backup', JSON.stringify(loser));
+    } catch {
+      // Không đủ chỗ sao lưu tạm
+    }
+    conflictRef.current = false;
+    setConflict(null);
+    if (useCloud) {
+      replaceState(advanceTickWithReport(cloud).state);
+      writeMeta(window.localStorage, { base: updatedAt, dirty: false });
+      setSyncStatus('Đang dùng bản trên đám mây');
+    } else {
+      void syncWith(remote, 'forceUpload');
+    }
+  };
 
   // Restore local Username+PIN session from HttpOnly cookie across page reloads
   useEffect(() => {
@@ -362,6 +443,8 @@ export default function App() {
         ) => {
           if (cancelled || !data) return;
           const isCloud = data.storageMode === 'supabase';
+          // Có Supabase thì không cần giữ token tài khoản trên máy
+          if (isCloud) window.localStorage.removeItem(LOCAL_ACCOUNTS_KEY);
           setLocalCloudEnabled(isCloud);
           setLocalStorageIssue(data.storageStatus || '');
           if (!data.user || !data.sessionToken) return;
@@ -375,7 +458,7 @@ export default function App() {
           });
           if (isCloud) {
             setSyncStatus('Đang đồng bộ từ Supabase...');
-            void syncLocalFromCloud(token, 'loadOrInit');
+            void syncLocalFromCloud(data.user.uid, token, 'auto');
           } else {
             setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
           }
@@ -483,25 +566,14 @@ export default function App() {
       setSyncStatus('Đang kết nối dữ liệu...');
       try {
         await syncUserProfile(nextUser);
-        const cloudRaw = await loadCloudSave(nextUser.uid);
-        if (cloudRaw) {
-          const { state: synced, afkSummary } = advanceTickWithReport(hydrateState(cloudRaw));
-          setState(synced);
-          if (afkSummary) setAfkReport(afkSummary);
-          setSyncStatus('Đã tải dữ liệu từ đám mây');
-          notify('Đã đồng bộ khu vườn từ tài khoản Google của bạn.');
-        } else {
-          await saveCloudSave(nextUser.uid, latestStateRef.current);
-          setSyncStatus('Đã tạo bản lưu đám mây mới');
-          notify('Đã liên kết tài khoản và lưu khu vườn hiện tại lên đám mây.');
-        }
+        await syncWith(firestoreRemote(nextUser.uid), 'auto');
       } catch {
         setSyncStatus('Không thể đồng bộ lúc này');
         notify('Không thể đồng bộ đám mây. Dữ liệu vẫn được lưu an toàn trên máy.');
       }
     });
     return () => unsub();
-  }, [notify]);
+  }, [notify, syncWith]);
 
   // Debounced cloud auto-save strictly on user actions (not idle ticks)
   useEffect(() => {
@@ -509,22 +581,14 @@ export default function App() {
     if (localIdentity && localCloudEnabled) {
       const timer = window.setTimeout(async () => {
         const token = await localIdentity.getAuthToken();
-        await syncLocalFromCloud(token, 'forceUpload');
+        await syncLocalFromCloud(localIdentity.uid, token, 'auto');
       }, 3000);
       return () => window.clearTimeout(timer);
     }
     if (!authReady || !user) return;
-    const timer = window.setTimeout(async () => {
-      try {
-        setSyncStatus('Đang lưu đám mây...');
-        await saveCloudSave(user.uid, latestStateRef.current);
-        setSyncStatus(`Đã lưu lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
-      } catch {
-        setSyncStatus('Lỗi lưu đám mây (đã lưu trên máy)');
-      }
-    }, 3000);
+    const timer = window.setTimeout(() => void syncWith(firestoreRemote(user.uid), 'auto'), 3000);
     return () => window.clearTimeout(timer);
-  }, [authReady, user, localIdentity, localCloudEnabled, dirtyRev, syncLocalFromCloud]);
+  }, [authReady, user, localIdentity, localCloudEnabled, dirtyRev, syncLocalFromCloud, syncWith]);
 
   // Real-time and fast simulation tick (paused while tab is hidden; catches up on return)
   useEffect(() => {
@@ -616,6 +680,7 @@ export default function App() {
         notify(msg);
         return;
       }
+      if (data.storageMode === 'supabase') window.localStorage.removeItem(LOCAL_ACCOUNTS_KEY);
       if (data.accountToken) {
         saveLocalAccountToken(data.user.displayName, data.accountToken);
       }
@@ -632,9 +697,9 @@ export default function App() {
       });
       if (isCloud) {
         setSyncStatus('Đang đồng bộ từ Supabase...');
-        await syncLocalFromCloud(token, 'loadOrInit');
+        await syncLocalFromCloud(data.user.uid, token, 'auto');
         sfx('match');
-        notify(`Xin chào ${data.user.displayName}! Đã đồng bộ tài khoản & khu vườn từ Supabase.`);
+        notify(`Xin chào ${data.user.displayName}! Đã đăng nhập tài khoản đám mây.`);
       } else {
         setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
         sfx('match');
@@ -715,6 +780,8 @@ export default function App() {
       if (user) {
         await signOut(auth);
       }
+      cloudLoadedUid.current = null;
+      setSyncStatus('Chưa đăng nhập');
       setAuthError('');
       setAccountOpen(false);
       notify('Đã đăng xuất tài khoản. Dữ liệu vẫn được giữ an toàn trên máy.');
@@ -725,62 +792,25 @@ export default function App() {
     }
   };
 
-  const handleUploadCloud = async () => {
-    if (localIdentity && localCloudEnabled) {
-      setAuthBusy(true);
-      setSyncStatus('Đang lưu lên Supabase...');
-      const token = await localIdentity.getAuthToken();
-      const ok = await syncLocalFromCloud(token, 'forceUpload');
-      notify(ok ? 'Đã sao lưu khu vườn lên Supabase.' : 'Không thể lưu lên Supabase lúc này.');
-      setAuthBusy(false);
-      return;
-    }
-    if (!user) return;
+  const runManualSync = async (mode: 'forceUpload' | 'forceDownload') => {
+    const local = localIdentity && localCloudEnabled;
+    if (!local && !user) return;
     setAuthBusy(true);
-    setSyncStatus('Đang tải lên đám mây...');
-    try {
-      await saveCloudSave(user.uid, latestStateRef.current);
-      setSyncStatus(`Đã tải lên lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
-      notify('Đã sao lưu khu vườn lên đám mây.');
-    } catch {
-      setSyncStatus('Tải lên thất bại');
-      notify('Không thể sao lưu lên đám mây lúc này.');
-    } finally {
-      setAuthBusy(false);
-    }
+    const ok = local
+      ? await syncLocalFromCloud(localIdentity.uid, await localIdentity.getAuthToken(), mode)
+      : await syncWith(firestoreRemote(user!.uid), mode);
+    conflictRef.current = false;
+    setConflict(null);
+    const up = mode === 'forceUpload';
+    notify(
+      ok
+        ? up ? 'Đã sao lưu khu vườn lên đám mây.' : 'Đã tải bản lưu khu vườn mới nhất từ đám mây.'
+        : up ? 'Không thể sao lưu lên đám mây lúc này.' : 'Không tải được bản lưu từ đám mây.'
+    );
+    setAuthBusy(false);
   };
-
-  const handleDownloadCloud = async () => {
-    if (localIdentity && localCloudEnabled) {
-      setAuthBusy(true);
-      setSyncStatus('Đang tải từ Supabase...');
-      const token = await localIdentity.getAuthToken();
-      const ok = await syncLocalFromCloud(token, 'forceDownload');
-      notify(ok ? 'Đã tải bản lưu khu vườn mới nhất từ Supabase.' : 'Chưa tìm thấy bản lưu nào trên Supabase.');
-      setAuthBusy(false);
-      return;
-    }
-    if (!user) return;
-    setAuthBusy(true);
-    setSyncStatus('Đang tải từ đám mây...');
-    try {
-      const cloudRaw = await loadCloudSave(user.uid);
-      if (!cloudRaw) {
-        setSyncStatus('Chưa có bản lưu trên đám mây');
-        notify('Chưa tìm thấy bản lưu nào trên đám mây.');
-      } else {
-        const { state: synced } = advanceTickWithReport(hydrateState(cloudRaw));
-        setState(synced);
-        setSyncStatus(`Đã khôi phục lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
-        notify('Đã tải bản lưu khu vườn mới nhất từ đám mây.');
-      }
-    } catch {
-      setSyncStatus('Tải xuống thất bại');
-      notify('Không thể tải dữ liệu từ đám mây lúc này.');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
+  const handleUploadCloud = () => runManualSync('forceUpload');
+  const handleDownloadCloud = () => runManualSync('forceDownload');
 
   // --- Daily, Weekly & Achievement Actions ---
   const handleClaimCheckin = () => {
@@ -3086,6 +3116,15 @@ export default function App() {
             onImportState={handleImportState}
           />
         </Suspense>
+      )}
+      {conflict && (
+        <SyncConflictModal
+          local={state}
+          cloud={conflict.cloud}
+          cloudUpdatedAt={conflict.updatedAt}
+          onKeepLocal={() => resolveConflict(false)}
+          onUseCloud={() => resolveConflict(true)}
+        />
       )}
     </div>
   );

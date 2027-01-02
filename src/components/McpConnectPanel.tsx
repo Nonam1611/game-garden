@@ -10,7 +10,7 @@ import {
   TIERS,
   WEATHER_INFO,
 } from '../game/data';
-import { getSkyMode, getWeatherAt } from '../game/engine';
+import { getSkyMode, getWeatherAt, getPlayDay } from '../game/engine';
 import type { AuthIdentity, GameState, ViewKey } from '../game/types';
 
 interface McpConnectPanelProps {
@@ -52,7 +52,7 @@ export function buildFullUiSnapshot(state: GameState, activeView: ViewKey) {
     fastMode: state.fast,
     navigation: UI_ROUTES,
     environment: {
-      day: state.day + 1,
+      day: getPlayDay(state),
       hour: hourNow,
       sky,
       weatherKey: weather,

@@ -1,3 +1,4 @@
+import { getPlayDay } from '../game/engine';
 import React, { useRef, useState } from 'react';
 import {
   Check,
@@ -93,7 +94,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vuon-mam-backup-ngay-${state.day + 1}.json`;
+    a.download = `vuon-mam-backup-ngay-${getPlayDay(state)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setBackupMsg({ ok: true, text: 'Đã tải file sao lưu .json về máy.' });
@@ -343,7 +344,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-semibold text-[var(--ink)]">Mã PIN / Mật khẩu (4–24 ký tự)</span>
+                    <span className="text-xs font-semibold text-[var(--ink)]">Mã PIN / Mật khẩu (4–24 ký tự, tạo mới từ 6)</span>
                     <input
                       type="password"
                       value={pin}

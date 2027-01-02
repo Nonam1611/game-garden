@@ -260,6 +260,7 @@ export interface WeeklyState {
 }
 
 export interface LifetimeStats {
+  firstDay?: number;
   totalHarvest: number;
   totalWater: number;
   totalCoinEarned: number;

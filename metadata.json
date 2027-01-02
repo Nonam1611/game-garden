@@ -1,6 +1,6 @@
 {
   "name": "Vườn Mầm",
-  "description": "Game trồng cây thư giãn tiếng Việt với 50 loài cây, thời tiết theo thời gian thực, quay thẻ gacha 6 cấp, nâng cấp gen trội/gen lặn, lai giống, giải đố, ủ phân, chợ quê và cửa hàng trao đổi.",
+  "description": "Game trồng cây thư giãn tiếng Việt với 300 loài cây, thời tiết theo thời gian thực, quay thẻ gacha 7 cấp, nâng cấp gen trội/gen lặn, lai giống, giải đố, ủ phân, chợ quê và cửa hàng trao đổi.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

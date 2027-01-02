@@ -319,3 +319,16 @@ export async function dbGetGardenSnapshot(
     },
   };
 }
+
+/** Trả về null nếu chưa tạo hàm SQL hoặc không kết nối được (khi đó dùng bộ đếm trong bộ nhớ). */
+export async function dbCountLoginAttempt(key: string, windowSec: number): Promise<number | null> {
+  const res = await supabaseRequest<number>('rpc/count_login_attempt', {
+    method: 'POST',
+    body: { p_key: key, p_window_seconds: windowSec },
+  });
+  return res.ok && typeof res.data === 'number' ? res.data : null;
+}
+
+export async function dbClearLoginAttempts(key: string): Promise<void> {
+  await supabaseRequest<unknown>(`login_attempts?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE' });
+}

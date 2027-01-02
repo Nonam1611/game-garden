@@ -7,6 +7,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { GameState } from './types';
+import { buildCompactSave } from './compactSave';
 
 export interface CloudSavePayload {
   ownerId: string;
@@ -57,7 +58,9 @@ export async function syncUserProfile(user: User): Promise<void> {
 }
 
 /** Load user's saved garden from Firestore */
-export async function loadCloudSave(uid: string): Promise<Partial<GameState> | null> {
+export async function loadCloudSave(
+  uid: string
+): Promise<{ saveData: Partial<GameState>; updatedAt: string } | null> {
   const path = `users/${uid}/saves/main`;
   const ref = doc(db, 'users', uid, 'saves', 'main');
   try {
@@ -65,7 +68,11 @@ export async function loadCloudSave(uid: string): Promise<Partial<GameState> | n
     if (!snap.exists()) return null;
     const data = snap.data() as CloudSavePayload;
     if (data && data.saveData && typeof data.saveData === 'object') {
-      return data.saveData as Partial<GameState>;
+      const at = data.updatedAt as { toDate?: () => Date } | undefined;
+      return {
+        saveData: data.saveData as Partial<GameState>,
+        updatedAt: (at?.toDate?.() ?? new Date(0)).toISOString(),
+      };
     }
     return null;
   } catch (err) {
@@ -73,80 +80,8 @@ export async function loadCloudSave(uid: string): Promise<Partial<GameState> | n
   }
 }
 
-/** Strip transient/large history fields so Firestore document stays compact */
-function buildCompactSave(state: GameState): Record<string, unknown> {
-  return {
-    version: state.version,
-    t: state.t,
-    last: state.last,
-    fast: state.fast,
-    water: state.water,
-    coin: state.coin,
-    tk: state.tk,
-    essence: state.essence,
-    universal: state.universal,
-    boost: state.boost,
-    m: state.m,
-    bags: state.bags.slice(0, 20),
-    plots: state.plots,
-    done: state.done,
-    weekly: state.weekly,
-    week: state.week,
-    stats: state.stats,
-    achClaimed: state.achClaimed,
-    books: state.books,
-    helpers: state.helpers,
-    autoWaterActive: state.autoWaterActive,
-    afk: state.afk,
-    day: state.day,
-    streak: state.streak,
-    lastCheckinDay: state.lastCheckinDay,
-    got: state.got,
-    lv: state.lv,
-    dup: state.dup,
-    inv: state.inv,
-    pityRare: state.pityRare,
-    pityEpic: state.pityEpic,
-    pityLeg: state.pityLeg,
-    totalPulls: state.totalPulls,
-    pullHistory: state.pullHistory.slice(0, 15),
-    orders: state.orders,
-    ordersDay: state.ordersDay,
-    discoveredRecipes: state.discoveredRecipes,
-    breedHistory: state.breedHistory.slice(0, 10),
-    puzzleStreak: state.puzzleStreak,
-    sound: state.sound,
-    theme: state.theme,
-    mutationItems: state.mutationItems,
-    specimens: (state.specimens || []).slice(0, 30),
-    geneExtracts: (state.geneExtracts || []).slice(0, 24),
-    seedListings: (state.seedListings || []).slice(0, 12),
-    legacyPlants: (state.legacyPlants || []).slice(0, 12),
-    restorationDone: state.restorationDone || [],
-    shards: state.shards || {},
-    breakthrough: state.breakthrough || {},
-    evolution: state.evolution || {},
-    specialTraits: state.specialTraits || {},
-    specialMats: state.specialMats,
-    fertilizers: state.fertilizers,
-    plantLv: state.plantLv || {},
-    battleDeck: (state.battleDeck || []).slice(0, 3),
-    skillMats: state.skillMats,
-    skillLv: state.skillLv || {},
-    exhibition: {
-      day: state.exhibition.day,
-      themeId: state.exhibition.themeId,
-      enteredToday: state.exhibition.enteredToday,
-      lastEntries: [],
-      lastRank: state.exhibition.lastRank,
-      trophies: state.exhibition.trophies,
-      auction: null,
-    },
-  };
-}
-
 /** Save player's garden state to Firestore */
-export async function saveCloudSave(uid: string, state: GameState): Promise<void> {
+export async function saveCloudSave(uid: string, state: GameState): Promise<string> {
   const path = `users/${uid}/saves/main`;
   const ref = doc(db, 'users', uid, 'saves', 'main');
   const compact = buildCompactSave(state);
@@ -163,4 +98,5 @@ export async function saveCloudSave(uid: string, state: GameState): Promise<void
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+  return (await loadCloudSave(uid))?.updatedAt ?? new Date().toISOString();
 }

@@ -43,7 +43,7 @@ function totalBooks(s: GameState): number {
   return Object.values(s.books || {}).filter(Boolean).length;
 }
 
-// Exactly 50 escalating achievements across 5 categories (10 each)
+// 66 escalating achievements across 6 categories
 export const ACHIEVEMENTS: AchievementDef[] = [
   // --- VƯỜN (10) ---
   { id: 'ach_harvest_1', category: 'Vườn', title: 'Tay hái chăm chỉ', metric: (s) => s.stats.totalHarvest, unit: 'cây', baseTarget: 3, stepGrowth: 2, rewardBase: { coin: 25, tk: 1 } },

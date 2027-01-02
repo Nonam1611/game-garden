@@ -463,7 +463,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 Đấu lại
               </button>
-              {session.status === 'victory' && onNextStage && session.stage.index < 100 && (
+              {session.status === 'victory' && onNextStage && session.stage.index < 200 && (
                 <button
                   type="button"
                   onClick={() => onNextStage(session.stage.index + 1)}

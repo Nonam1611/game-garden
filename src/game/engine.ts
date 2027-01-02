@@ -192,6 +192,11 @@ export function generateDailyOrders(day: number, ownedIds: string[]): MarketOrde
   return orders;
 }
 
+/** Số thứ tự ngày chơi, bắt đầu từ 1. */
+export function getPlayDay(state: GameState): number {
+  return Math.max(1, state.day - (state.stats?.firstDay ?? state.day) + 1);
+}
+
 export function createEmptyStats(): LifetimeStats {
   return {
     totalHarvest: 0,
@@ -567,7 +572,7 @@ export function createInitialState(): GameState {
     done: {},
     weekly: { claimed: {} },
     week,
-    stats: createEmptyStats(),
+    stats: { ...createEmptyStats(), firstDay: day },
     achClaimed: {},
     books: {
       water_weather: false,
@@ -666,21 +671,44 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     if (!lv[id]) lv[id] = [0, 0, 0, 0, 0, 0, 0, 0];
   });
 
+  const finiteNonNeg = (v: unknown, def: number): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def;
+  const finiteInt = (v: unknown, def: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : def;
+
   const merged: GameState = {
     ...fallback,
     ...raw,
     version: 4,
+    t: typeof raw.t === 'number' && Number.isFinite(raw.t) ? raw.t : fallback.t,
+    last: finiteNonNeg(raw.last, fallback.last),
+    water: finiteNonNeg(raw.water, fallback.water),
+    coin: finiteNonNeg(raw.coin, fallback.coin),
+    tk: finiteNonNeg(raw.tk, fallback.tk),
+    essence: finiteNonNeg(raw.essence, fallback.essence),
+    universal: finiteNonNeg(raw.universal, fallback.universal),
+    boost: finiteNonNeg(raw.boost, fallback.boost),
+    day: finiteInt(raw.day, fallback.day),
+    streak: finiteNonNeg(raw.streak, fallback.streak),
+    lastCheckinDay: finiteInt(raw.lastCheckinDay, fallback.lastCheckinDay),
+    pityRare: finiteNonNeg(raw.pityRare, fallback.pityRare),
+    pityEpic: finiteNonNeg(raw.pityEpic, fallback.pityEpic),
+    pityLeg: finiteNonNeg(raw.pityLeg, fallback.pityLeg),
+    totalPulls: finiteNonNeg(raw.totalPulls, fallback.totalPulls),
+    puzzleStreak: finiteNonNeg(raw.puzzleStreak, fallback.puzzleStreak),
     lv,
     m: {
-      co: raw.m?.co ?? 5,
-      xuong: raw.m?.xuong ?? 5,
-      chuoi: raw.m?.chuoi ?? 5,
+      co: finiteNonNeg(raw.m?.co, 5),
+      xuong: finiteNonNeg(raw.m?.xuong, 5),
+      chuoi: finiteNonNeg(raw.m?.chuoi, 5),
     },
     done: raw.done || {},
     weekly: raw.weekly ? { ...raw.weekly, claimed: raw.weekly.claimed || {} } : { claimed: {} },
     stats: {
       ...createEmptyStats(),
       ...(raw.stats || {}),
+      // Ngày đầu chơi; người chơi cũ chưa có thì tính từ hôm nay
+      firstDay: raw.stats?.firstDay ?? raw.day ?? fallback.day,
       battleCleared: Array.isArray(raw.stats?.battleCleared)
         ? Array.from(new Set(raw.stats.battleCleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= 200))).sort((a, b) => a - b)
         : [],

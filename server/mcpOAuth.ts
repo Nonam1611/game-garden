@@ -21,6 +21,8 @@ import {
 import { ACHIEVEMENTS } from '../src/game/achievements.ts';
 import { formatRecipe, getWeatherAt, getWeatherForecast, localGameHour } from '../src/game/engine.ts';
 import {
+  dbClearLoginAttempts,
+  dbCountLoginAttempt,
   dbFindLocalUserByUsername,
   dbGetGardenSnapshot,
   dbInsertLocalUser,
@@ -94,6 +96,9 @@ function getSigningSecret(): string {
   const fromEnv = process.env['MCP_OAUTH_SECRET'];
   if (fromEnv && fromEnv.trim().length >= 16) return fromEnv.trim();
   if (!g.__vmOAuthFallbackSecret) {
+    if (process.env['VERCEL']) {
+      console.error('[auth] Chưa đặt MCP_OAUTH_SECRET: người chơi sẽ bị đăng xuất thất thường.');
+    }
     g.__vmOAuthFallbackSecret = crypto.randomBytes(32).toString('hex');
   }
   return g.__vmOAuthFallbackSecret;
@@ -316,31 +321,6 @@ function hashPin(pin: string, salt: string): string {
   return crypto.scryptSync(pin, salt, 32).toString('base64url');
 }
 
-function checkPinRateLimit(key: string): boolean {
-  const now = Date.now();
-  const rec = pinAttempts.get(key);
-  if (!rec) return true;
-  if (now >= rec.resetAt) {
-    pinAttempts.delete(key);
-    return true;
-  }
-  return rec.count < MAX_FAILED_PIN_ATTEMPTS;
-}
-
-function recordPinFailure(key: string): void {
-  const now = Date.now();
-  const existing = pinAttempts.get(key);
-  if (!existing || now >= existing.resetAt) {
-    if (pinAttempts.size >= MAX_LOCAL_USERS) {
-      const first = pinAttempts.keys().next().value;
-      if (first) pinAttempts.delete(first);
-    }
-    pinAttempts.set(key, { count: 1, resetAt: now + PIN_LOCKOUT_MS });
-  } else {
-    existing.count += 1;
-  }
-}
-
 function verifyAnyAuthToken(
   token: string
 ): Promise<{ uid: string; email: string; displayName: string } | null> {
@@ -419,15 +399,61 @@ interface SignedAccountPayload extends Record<string, unknown> {
   cat: string;
 }
 
+// Token tài khoản chứa salt + hash PIN nên phải MÃ HÓA, không chỉ ký
+function accountKey(): Buffer {
+  return crypto.createHash('sha256').update(`vmu-enc:${getSigningSecret()}`).digest();
+}
+
+function openAccountToken(token: string): SignedAccountPayload | null {
+  if (!token.startsWith('vmu_e1.')) {
+    return verifyToken<SignedAccountPayload>(token, 'vmu'); // token cũ, được thay khi đăng nhập
+  }
+  try {
+    const [, iv, tag, data] = token.split('.').map((part) => Buffer.from(part, 'base64url'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', accountKey(), iv, { authTagLength: 16 });
+    decipher.setAuthTag(tag);
+    return JSON.parse(Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Đếm lần thử TRƯỚC khi kiểm tra PIN (chặn cả các yêu cầu gửi song song). true = được thử. */
+async function takeLoginAttempt(key: string, limit: number, useSupabase: boolean): Promise<boolean> {
+  if (useSupabase) {
+    const count = await dbCountLoginAttempt(key, Math.round(PIN_LOCKOUT_MS / 1000));
+    if (count !== null) return count <= limit;
+    console.warn('[auth] Không đếm được lần thử trên Supabase, hãy chạy lại supabase/schema.sql');
+  }
+  const now = Date.now();
+  let rec = pinAttempts.get(key);
+  if (!rec || now >= rec.resetAt) {
+    if (pinAttempts.size >= MAX_LOCAL_USERS) {
+      const first = pinAttempts.keys().next().value;
+      if (first) pinAttempts.delete(first);
+    }
+    rec = { count: 0, resetAt: now + PIN_LOCKOUT_MS };
+    pinAttempts.set(key, rec);
+  }
+  rec.count += 1;
+  return rec.count <= limit;
+}
+
 function signAccountToken(record: LocalUserRecord): string {
-  return signToken('vmu', {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', accountKey(), iv);
+  const payload: SignedAccountPayload = {
     uid: record.uid,
     uk: record.usernameKey,
     name: record.displayName,
     salt: record.salt,
     hash: record.pinHash,
     cat: record.createdAt,
-  });
+  };
+  const data = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  return ['vmu_e1', iv, cipher.getAuthTag(), data]
+    .map((part) => (typeof part === 'string' ? part : part.toString('base64url')))
+    .join('.');
 }
 
 function makeLocalEmail(usernameKey: string): string {
@@ -524,6 +550,11 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
+  if (mode === 'register' && pin.length < 6) {
+    sendJson(res, 400, { error: 'invalid_pin', message: 'Tài khoản mới cần mã PIN / mật khẩu từ 6 ký tự.' });
+    return;
+  }
+
   const usernameKey = normalizeUsernameKey(rawName);
   const ipKey = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local')
     .split(',')[0]
@@ -551,7 +582,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     } else {
       let alreadyExists = localUsers.has(usernameKey);
       if (!alreadyExists && suppliedAccountToken.startsWith('vmu_')) {
-        const existingVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+        const existingVault = openAccountToken(suppliedAccountToken);
         if (existingVault && existingVault.uk === usernameKey) {
           alreadyExists = true;
         }
@@ -610,7 +641,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
       name: record.displayName,
       exp: nowSec + LOCAL_SESSION_TTL_SEC,
     });
-    const accountToken = signAccountToken(record);
+    const accountToken = useSupabase ? undefined : signAccountToken(record);
 
     sendJson(
       res,
@@ -633,7 +664,11 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   }
 
   // mode === 'login'
-  if (!checkPinRateLimit(limitKey)) {
+  // 8 lần theo tên + IP, 32 lần theo tên (phòng đổi IP liên tục)
+  const allowed =
+    (await takeLoginAttempt(limitKey, MAX_FAILED_PIN_ATTEMPTS, useSupabase)) &&
+    (await takeLoginAttempt(usernameKey, MAX_FAILED_PIN_ATTEMPTS * 4, useSupabase));
+  if (!allowed) {
     sendJson(res, 429, {
       error: 'rate_limited',
       message: 'Thử sai quá nhiều lần. Vui lòng chờ 10 phút rồi thử lại.',
@@ -659,7 +694,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   } else {
     existing = localUsers.get(usernameKey);
     if (!existing && suppliedAccountToken.startsWith('vmu_')) {
-      const verifiedVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
+      const verifiedVault = openAccountToken(suppliedAccountToken);
       if (
         verifiedVault &&
         verifiedVault.uk === usernameKey &&
@@ -692,7 +727,6 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
   }
 
   if (!existing) {
-    recordPinFailure(limitKey);
     sendJson(res, 404, {
       error: 'user_not_found',
       message: useSupabase
@@ -704,7 +738,6 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
 
   const expectedHash = hashPin(pin, existing.salt);
   if (!safeTimingEqual(expectedHash, existing.pinHash)) {
-    recordPinFailure(limitKey);
     sendJson(res, 401, {
       error: 'wrong_pin',
       message: 'Mã PIN không chính xác.',
@@ -712,7 +745,10 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  pinAttempts.delete(limitKey);
+  for (const key of [limitKey, usernameKey]) {
+    pinAttempts.delete(key);
+    if (useSupabase) await dbClearLoginAttempts(key);
+  }
   const email = makeLocalEmail(existing.usernameKey);
   const nowSec = Math.floor(Date.now() / 1000);
   const sessionToken = signToken('vms', {
@@ -721,7 +757,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
     name: existing.displayName,
     exp: nowSec + LOCAL_SESSION_TTL_SEC,
   });
-  const accountToken = signAccountToken(existing);
+  const accountToken = useSupabase ? undefined : signAccountToken(existing);
 
   sendJson(
     res,
@@ -1523,7 +1559,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'list_achievements',
-    description: 'Xem danh sách 50 thành tựu tự nâng độ khó theo nhóm (Vườn, Gacha, Gen, Kinh tế, Nhiệm vụ).',
+    description: 'Xem danh sách 66 thành tựu tự nâng độ khó theo nhóm (Vườn, Gacha, Gen, Kinh tế, Nhiệm vụ, Tiến hoá).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1548,7 +1584,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'list_helpers',
-    description: 'Liệt kê 6 loài sinh vật hỗ trợ (giun đất, chim sẻ, bọ rùa, ong mật, ếch xanh, cú mèo), hiệu ứng tăng tốc lớn, giữ ẩm và sâu bệnh khắc chế.',
+    description: 'Liệt kê 7 loài sinh vật hỗ trợ (giun đất, chim sẻ, bọ rùa, ong mật, bướm phấn, ếch xanh, cú mèo), hiệu ứng tăng tốc lớn, giữ ẩm và sâu bệnh khắc chế.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -1815,7 +1851,7 @@ async function executeTool(
         content: [
           {
             type: 'text',
-            text: 'Công cụ read_full_ui yêu cầu quyền garden:read. Hãy đăng nhập Google trong Vườn Mầm, bấm "Đồng bộ toàn bộ giao diện & tạo mã liên kết" rồi cấp quyền OAuth.',
+            text: 'Công cụ read_full_ui yêu cầu quyền garden:read. Hãy đăng nhập (Tên + mã PIN hoặc Google) trong Vườn Mầm, bấm "Đồng bộ toàn bộ giao diện & tạo mã liên kết" rồi cấp quyền OAuth.',
           },
         ],
       };
@@ -1975,7 +2011,7 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
         protocolVersion: String(params['protocolVersion'] || '2025-03-26'),
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'vuon-mam-mcp', version: '1.0.0' },
-        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 300 loài cây trên luống đất, 6 sâu bệnh/dịch bệnh, 6 sinh vật hỗ trợ, auto tưới thông minh (<30% bật -> >90% ngừng), công thức NPK, 30 công thức lai giống, 8 gen, nâng Level 100, lịch điểm danh 30 ngày, dự báo thời tiết và đọc toàn bộ giao diện web (read_full_ui).',
+        instructions: 'Máy chủ MCP chính thức của game Vườn Mầm — hỗ trợ tra cứu 300 loài cây trên luống đất, 6 sâu bệnh/dịch bệnh, 7 sinh vật hỗ trợ, auto tưới thông minh (<30% bật -> >90% ngừng), công thức NPK, 30 công thức lai giống, 8 gen, nâng Level 100, lịch điểm danh 30 ngày, dự báo thời tiết và đọc toàn bộ giao diện web (read_full_ui).',
       },
     });
     return;

@@ -137,7 +137,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
         <div>
           <h2 className="text-2xl font-extrabold text-[var(--ink)]">Giải đố thực vật</h2>
           <p className="text-sm text-[var(--mut)]">
-            Luyện trí nhớ với đủ 50 loài cây. Mỗi trò thưởng lớn lần đầu mỗi ngày và chơi lại thoải mái.
+            Luyện trí nhớ với đủ 300 loài cây. Mỗi trò thưởng lớn lần đầu mỗi ngày và chơi lại thoải mái.
           </p>
         </div>
         <span className="text-sm font-semibold text-[var(--ink)] tabular-nums">

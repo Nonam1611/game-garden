@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { ACHIEVEMENTS, getAchievementTarget } from '../game/achievements';
 import { PLANT_IDS, PLANTS, RESTORATION_ZONES, SHARDS_PER_CARD, TIERS, WEATHER_INFO } from '../game/data';
-import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt } from '../game/engine';
+import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt, getPlayDay } from '../game/engine';
 import type { GameState, ViewKey } from '../game/types';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
@@ -211,7 +211,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="lg:col-span-5 flex flex-col justify-between gap-4 p-2 sm:p-3">
             <div className="space-y-2.5">
               <div className="flex items-center gap-2 text-xs text-[var(--mut)] font-medium">
-                <span>Ngày {state.day + 1}</span>
+                <span>Ngày {getPlayDay(state)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{Math.floor(((state.t % 24) + 24) % 24)}:00</span>
                 <span aria-hidden="true">·</span>
@@ -260,7 +260,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {canCheckin ? (
                   <button
                     onClick={onClaimCheckin}
-                    className="btn-tactile flex-1 min-w-[140px] px-5 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm shadow-[0_4px_0_#b45309] hover:brightness-105 whitespace-nowrap cursor-pointer"
+                    className="btn-tactile flex-1 min-w-[200px] px-5 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm shadow-[0_4px_0_#b45309] hover:brightness-105 whitespace-nowrap cursor-pointer"
                   >
                     Điểm danh ngày {((state.stats?.totalCheckins || 0) % 30) + 1}/30
                   </button>

@@ -51,3 +51,26 @@ grant usage on schema public to service_role;
 grant select, insert, update, delete on table public.local_users to service_role;
 grant select, insert, update, delete on table public.garden_saves to service_role;
 grant select, insert, update, delete on table public.garden_snapshots to service_role;
+
+-- Đếm số lần thử PIN dùng chung cho mọi instance máy chủ
+create table if not exists public.login_attempts (
+  key text primary key,
+  count integer not null default 0,
+  reset_at timestamptz not null
+);
+alter table public.login_attempts enable row level security;
+revoke all on table public.login_attempts from anon, authenticated;
+grant select, insert, update, delete on table public.login_attempts to service_role;
+
+-- Cộng một lần thử (nguyên tử) và trả về tổng số lần trong cửa sổ hiện tại
+create or replace function public.count_login_attempt(p_key text, p_window_seconds integer)
+returns integer language sql as $$
+  insert into public.login_attempts as a (key, count, reset_at)
+  values (p_key, 1, now() + make_interval(secs => p_window_seconds))
+  on conflict (key) do update set
+    count = case when a.reset_at <= now() then 1 else a.count + 1 end,
+    reset_at = case when a.reset_at <= now() then excluded.reset_at else a.reset_at end
+  returning count;
+$$;
+revoke all on function public.count_login_attempt(text, integer) from public, anon, authenticated;
+grant execute on function public.count_login_attempt(text, integer) to service_role;

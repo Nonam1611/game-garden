@@ -59,7 +59,7 @@ service cloud.firestore {
         && data.version >= 1
         && data.version <= 20
         && data.saveData is map
-        && data.saveData.keys().size() <= 60
+        && data.saveData.keys().size() <= 100
         && data.ownedCount is number
         && data.ownedCount >= 0
         && data.ownedCount <= 500
