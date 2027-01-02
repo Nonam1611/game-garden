@@ -24,6 +24,8 @@ export interface BattleStatuses {
   poisonStacks: number;
   poisonTurns: number;
   stunTurns: number;
+  spdBuffTurns: number;
+  royalStacks: number;
   reviveReady: boolean;
 }
 
@@ -85,19 +87,25 @@ function emptyStatuses(): BattleStatuses {
     poisonStacks: 0,
     poisonTurns: 0,
     stunTurns: 0,
+    spdBuffTurns: 0,
+    royalStacks: 0,
     reviveReady: false,
   };
 }
 
-/** Internal enemy scaling curve across stages 1..100 (never shown as a player requirement). */
+/** Internal enemy scaling curve across stages 1..200 (never shown as a player requirement). */
 function getEnemyScalingLevel(stage: BattleStageDef): number {
   return Math.max(1, Math.min(100, Math.round(1 + (stage.index - 1) * 0.92)));
+}
+
+function getEffectiveSpd(unit: BattleUnit): number {
+  return unit.spd * (unit.statuses.spdBuffTurns > 0 ? 1.2 + (unit.skillLevels[3] - 1) * 0.015 : 1);
 }
 
 function buildOrder(units: BattleUnit[]): string[] {
   return units
     .filter((u) => u.alive)
-    .sort((a, b) => b.spd - a.spd || (a.team === 'player' ? -1 : 1) || a.slot - b.slot)
+    .sort((a, b) => getEffectiveSpd(b) - getEffectiveSpd(a) || (a.team === 'player' ? -1 : 1) || a.slot - b.slot)
     .map((u) => u.uid);
 }
 
@@ -256,7 +264,12 @@ function applyDamage(
   const defMitigation = 100 / (100 + Math.max(0, effectiveDef) * 0.65);
   const matchup = getElementMatchup(attacker.element, defender.element);
   const variance = 0.95 + Math.random() * 0.1;
-  const rawDmg = effectiveAtk * (powerPct / 100) * defMitigation * matchup.mult * variance;
+  // Passive: Vỏ Cây Cứng Cáp (reduce damage taken when HP < 50%)
+  const barkMult =
+    defender.skills[2].name.includes('Vỏ Cây') && defender.hp < defender.maxHp * 0.5
+      ? Math.max(0.7, 1 - (0.1 + (defender.skillLevels[2] - 1) * 0.015))
+      : 1;
+  const rawDmg = effectiveAtk * (powerPct / 100) * defMitigation * matchup.mult * variance * barkMult;
   const damage = Math.max(5, Math.round(rawDmg));
 
   let remaining = damage;
@@ -310,6 +323,37 @@ function tryEnemyCounterattack(
     `↩ ${responder.name} phản đòn ${attacker.name}: -${counterHit.damage} HP${counterHit.status !== 'neutral' ? ` · ${counterHit.matchupLabel}` : ''}${counterHit.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
     'enemy'
   );
+}
+
+/** Passive: Phấn Hoa Phản Kích (30%+ chance to counter for 45%+ ATK when hit). */
+function tryPassivePollenCounters(
+  session: BattleSession,
+  attacker: BattleUnit,
+  defenders: BattleUnit[]
+): BattleSession {
+  let next = session;
+  for (const defender of defenders) {
+    if (!attacker.alive || !defender.alive) break;
+    if (defender.uid === attacker.uid || defender.team === attacker.team) continue;
+    if (!defender.skills[2].name.includes('Phấn Hoa Phản Kích')) continue;
+    const chance = Math.min(0.65, 0.3 + (defender.skillLevels[2] - 1) * 0.03);
+    if (Math.random() > chance) continue;
+    const powerPct = 45 + (defender.skillLevels[2] - 1) * 3;
+    const counter = applyDamage(defender, attacker, powerPct);
+    if (!next.counterHitUid) {
+      next = {
+        ...next,
+        counterHitUid: attacker.uid,
+        counterEffectText: `Phấn hoa -${counter.damage}`,
+      };
+    }
+    next = pushLog(
+      next,
+      `✦ ${defender.name} kích hoạt [Phấn Hoa Phản Kích] lên ${attacker.name}: -${counter.damage} HP${counter.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
+      defender.team === 'player' ? 'player' : 'enemy'
+    );
+  }
+  return next;
 }
 
 function checkOutcome(session: BattleSession): BattleSession {
@@ -377,13 +421,21 @@ function applyStartOfTurn(session: BattleSession): BattleSession {
   if (unit.statuses.atkBuffTurns > 0) unit.statuses.atkBuffTurns--;
   if (unit.statuses.defBreakTurns > 0) unit.statuses.defBreakTurns--;
   if (unit.statuses.atkDownTurns > 0) unit.statuses.atkDownTurns--;
+  if (unit.statuses.spdBuffTurns > 0) unit.statuses.spdBuffTurns--;
 
   if (unit.hp <= 0) {
-    unit.alive = false;
-    next = pushLog(next, `${unit.name} bị hạ gục bởi hiệu ứng xấu!`, 'neutral');
-    next = checkOutcome(next);
-    if (next.status !== 'ongoing') return next;
-    return advanceToNextUnit(next);
+    if (unit.statuses.reviveReady) {
+      unit.statuses.reviveReady = false;
+      unit.hp = Math.max(1, Math.round(unit.maxHp * 0.12));
+      unit.shield += Math.round(unit.maxHp * 0.2);
+      next = pushLog(next, `✦ ${unit.name} thoát chết nhờ [Hạt Giống Bất Diệt] (nhận lá chắn)!`, 'heal');
+    } else {
+      unit.alive = false;
+      next = pushLog(next, `${unit.name} bị hạ gục bởi hiệu ứng xấu!`, 'neutral');
+      next = checkOutcome(next);
+      if (next.status !== 'ongoing') return next;
+      return advanceToNextUnit(next);
+    }
   }
 
   // Stun skips turn
@@ -496,6 +548,7 @@ export function executeBattleAction(
       `${actor.name} đánh thường ${primaryTarget.name}: -${hit.damage} HP${hit.status !== 'neutral' ? ` · ${hit.matchupLabel}` : ''}${actor.team === 'player' ? ' (+1 NL)' : ''}${hit.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
       hit.status === 'advantage' ? 'adv' : hit.status === 'disadvantage' ? 'dis' : actorTone
     );
+    next = tryPassivePollenCounters(next, actor, [primaryTarget]);
     next = tryEnemyCounterattack(next, actor, [primaryTarget]);
   } else if (kind === 'active') {
     const sk = actor.skills[1];
@@ -513,9 +566,10 @@ export function executeBattleAction(
     next.lastEffectText = `-${hit.damage}`;
     next = pushLog(
       next,
-      `${actor.name} dùng [${sk.name}] lên ${primaryTarget.name}: -${hit.damage} HP${hit.status !== 'neutral' ? ` · ${hit.matchupLabel}` : ''}`,
+      `${actor.name} dùng [${sk.name}] lên ${primaryTarget.name}: -${hit.damage} HP${hit.status !== 'neutral' ? ` · ${hit.matchupLabel}` : ''}${hit.revived ? ' · Bất Diệt kích hoạt!' : ''}`,
       hit.status === 'advantage' ? 'adv' : actorTone
     );
+    next = tryPassivePollenCounters(next, actor, [primaryTarget]);
     next = tryEnemyCounterattack(next, actor, [primaryTarget]);
   } else if (kind === 'support') {
     const sk = actor.skills[3];
@@ -551,10 +605,28 @@ export function executeBattleAction(
       next.lastHitUid = actor.uid;
       next.lastEffectText = '+Khiên';
       next = pushLog(next, `${actor.name} dùng [${sk.name}] tạo lá chắn cho cả đội!`, 'heal');
+    } else if (sk.name.includes('Gió Mát')) {
+      const ally = allies.find((a) => a.uid === targetUid) || allies[0];
+      ally.statuses.spdBuffTurns = Math.max(ally.statuses.spdBuffTurns, 2);
+      if (actor.team === 'player') next.energy = Math.min(next.maxEnergy, next.energy + 1);
+      next.lastHitUid = ally.uid;
+      next.lastEffectText = '+SPD & +1 NL';
+      next = pushLog(next, `${actor.name} dùng [${sk.name}] tăng SPD cho ${ally.name}${actor.team === 'player' ? ' (+1 NL)' : ''}!`, 'heal');
+    } else if (sk.name.includes('Cộng Hưởng')) {
+      const queuedAlly = allies.find((a) => next.turnQueue[0] === a.uid && a.uid !== actor.uid);
+      const ally =
+        allies.find((a) => a.uid === targetUid && a.uid !== actor.uid) ||
+        queuedAlly ||
+        allies.find((a) => a.uid !== actor.uid) ||
+        actor;
+      const reduceBy = 1 + Math.floor((actor.skillLevels[3] - 1) / 5);
+      ally.cooldowns[1] = Math.max(0, ally.cooldowns[1] - reduceBy);
+      next.lastHitUid = ally.uid;
+      next.lastEffectText = `-${reduceBy} CD`;
+      next = pushLog(next, `${actor.name} dùng [${sk.name}] giảm ${reduceBy} lượt hồi chiêu Chủ động cho ${ally.name}!`, 'heal');
     } else {
       const ally = allies.find((a) => a.uid === targetUid) || allies[0];
       ally.statuses.atkBuffTurns = Math.max(ally.statuses.atkBuffTurns, 2);
-      if (actor.team === 'player') next.energy = Math.min(next.maxEnergy, next.energy + 1);
       next.lastHitUid = ally.uid;
       next.lastEffectText = '+ATK';
       next = pushLog(next, `${actor.name} dùng [${sk.name}] tăng ATK cho ${ally.name}!`, 'heal');
@@ -598,6 +670,15 @@ export function executeBattleAction(
       `★ ${actor.name} tung Tuyệt Kỹ [${sk.name}] gây tổng ${totalDmg} sát thương${isAoe ? ' toàn sân' : ` lên ${primaryTarget.name}`}!`,
       'adv'
     );
+    // Passive: Khí Chất Vương Giả (boost ATK +10% whenever an ally uses a Special skill, capped at 5 stacks)
+    for (const a of allies) {
+      if (a.uid === actor.uid || !a.skills[2].name.includes('Khí Chất Vương Giả')) continue;
+      if (a.statuses.royalStacks >= 5) continue;
+      a.statuses.royalStacks += 1;
+      a.atk = Math.round(a.atk * (1.1 + (a.skillLevels[2] - 1) * 0.01));
+      next = pushLog(next, `✦ ${a.name} kích hoạt [Khí Chất Vương Giả] (+ATK tầng ${a.statuses.royalStacks}/5)!`, actorTone);
+    }
+    next = tryPassivePollenCounters(next, actor, targets);
     next = tryEnemyCounterattack(next, actor, targets);
   }
 

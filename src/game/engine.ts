@@ -58,6 +58,48 @@ import type {
   WeatherCompatLevel,
   WeatherKey,
 } from './types';
+import {
+  DEFAULT_ECOSYSTEM_CONFIG,
+  appendSimulationLog,
+  applyHarvestSoilEffect,
+  applySoilNutrientStep,
+  createInitialEcoSystemState,
+  createMigrationSnapshot,
+  ensureEcosystemState,
+  evaluateCompatibility,
+  getClimateForecast24h,
+  getEnvironmentState,
+  getPlantEnvironmentProfile,
+  recordWaterConsumption,
+  resolveWeatherAt,
+  stepWaterBalance,
+} from './ecosystem.ts';
+import {
+  DISEASE_THREAT_KEYS,
+  PEST_THREAT_KEYS,
+  THREAT_CATEGORIES,
+  createInitialLivingState,
+  ensureLivingEcosystemState,
+  getGroundedThreatCounters,
+  stepLivingEcosystemBatch,
+} from './livingEcosystem.ts';
+import {
+  REGION_ORDER,
+  createInitialWorldState,
+  createRegionalGarden,
+  ensureWorldState,
+  getPlantRegionalSuitability,
+  getRegionalEnvironmentState,
+  recordRegionalProgress,
+} from './world.ts';
+import {
+  createInitialResearchState,
+  ensureResearchState,
+} from './research.ts';
+import {
+  createInitialGeneticsState,
+  ensureGeneticsState,
+} from './genetics.ts';
 
 export const SAVE_KEY = 'vuonmam4';
 
@@ -66,20 +108,7 @@ export function localGameHour(): number {
 }
 
 export function getWeatherAt(t: number): WeatherKey {
-  const keys: WeatherKey[] = [
-    'nang',
-    'nang_nhe',
-    'may',
-    'gio_mat',
-    'suong_mu',
-    'mua_nhe',
-    'mua',
-    'gat',
-    'nang_nhe',
-    'gio_mat',
-  ];
-  const idx = (Math.imul(Math.floor(t / 6), 2654435761) >>> 13) % keys.length;
-  return keys[idx];
+  return resolveWeatherAt(t);
 }
 
 export function getWeatherCompatibility(
@@ -116,18 +145,9 @@ export function getSkyMode(t: number): WeatherKey | 'night' {
   return getWeatherAt(t);
 }
 
-/** Deterministic forecast for the next 24h in 6-hour blocks */
+/** Deterministic forecast for the next 24h in 6-hour blocks (backed by EcoSystem Engine). */
 export function getWeatherForecast(t: number): Array<{ hourLabel: string; weather: WeatherKey }> {
-  const out: Array<{ hourLabel: string; weather: WeatherKey }> = [];
-  for (let i = 0; i < 4; i++) {
-    const targetT = t + i * 6;
-    const h = Math.floor(((targetT % 24) + 24) % 24);
-    out.push({
-      hourLabel: i === 0 ? 'Hiện tại' : `+${i * 6}h (${h}:00)`,
-      weather: getWeatherAt(targetT),
-    });
-  }
-  return out;
+  return getClimateForecast24h(t).map(({ hourLabel, weather }) => ({ hourLabel, weather }));
 }
 
 export function seededIdx(seed: number, mod: number): number {
@@ -539,8 +559,10 @@ export function getHelperMoistSaveMult(state: GameState): number {
 
 export function getThreatCounterCount(state: GameState, threatId: ThreatKey): number {
   const h = state.helpers || createEmptyHelpers();
-  const def = THREATS[threatId];
-  return def.counterHelpers.reduce((sum, hk) => sum + (h[hk] || 0), 0);
+  // P2 grounded adapter: only ecological predators count as direct threat counters
+  const grounded = getGroundedThreatCounters(threatId);
+  const weight = THREAT_CATEGORIES[threatId] === 'pest' ? 1 : 0.35;
+  return grounded.reduce((sum, hk) => sum + (h[hk] || 0) * weight, 0);
 }
 
 export function createInitialState(): GameState {
@@ -626,6 +648,17 @@ export function createInitialState(): GameState {
     battleDeck: ['raumuong', 'xalach', 'cachua'],
     skillMats: createEmptySkillMats(),
     skillLv: {},
+    eco: (() => {
+      const initPlots = [{ id: 'raumuong', growth: 3.2, health: 4.5, moist: 64, fed: 0, threat: null }, null, null];
+      const ecoState = createInitialEcoSystemState(initPlots, t, createEmptyHelpers());
+      return {
+        ...ecoState,
+        living: createInitialLivingState(initPlots, t),
+        world: createInitialWorldState(t),
+        research: createInitialResearchState(t),
+        genetics: createInitialGeneticsState(t),
+      };
+    })(),
   };
 }
 
@@ -819,6 +852,35 @@ export function hydrateState(raw: Partial<GameState>): GameState {
     };
   }
   merged.week = Math.floor(merged.day / 7);
+  // Safe backward-compatible EcoSystem migration with rollback snapshot
+  const rollbackSnapshot = createMigrationSnapshot(merged);
+  try {
+    merged.eco = ensureEcosystemState(merged);
+    merged.eco.living = ensureLivingEcosystemState(merged);
+    merged.eco.world = ensureWorldState(merged);
+    merged.eco.research = ensureResearchState(merged);
+    merged.eco.genetics = ensureGeneticsState(merged);
+  } catch {
+    if (rollbackSnapshot) {
+      const restored = JSON.parse(rollbackSnapshot) as { plots: GameState['plots']; eco: GameState['eco'] };
+      merged.plots = restored.plots;
+      merged.eco = restored.eco ?? createInitialEcoSystemState(merged.plots, merged.t, merged.helpers);
+    } else {
+      merged.eco = createInitialEcoSystemState(merged.plots, merged.t, merged.helpers);
+    }
+    if (!merged.eco.living) {
+      merged.eco.living = createInitialLivingState(merged.plots, merged.t);
+    }
+    if (!merged.eco.world) {
+      merged.eco.world = createInitialWorldState(merged.t);
+    }
+    if (!merged.eco.research) {
+      merged.eco.research = createInitialResearchState(merged.t);
+    }
+    if (!merged.eco.genetics) {
+      merged.eco.genetics = createInitialGeneticsState(merged.t);
+    }
+  }
   return merged;
 }
 
@@ -1089,7 +1151,7 @@ export function advanceTickWithReport(
 ): { state: GameState; afkSummary?: AfkSummary } {
   const now = Date.now();
   let dt = Math.max(0, (now - prev.last) / 36e5) * (prev.fast ? 1440 : 1) + extraHours;
-  dt = Math.min(dt, 720);
+  dt = Math.min(dt, DEFAULT_ECOSYSTEM_CONFIG.maxCatchUpHours);
 
   let t = prev.t;
   let water = prev.water;
@@ -1101,74 +1163,152 @@ export function advanceTickWithReport(
   const done = { ...prev.done };
   const plots = prev.plots.map((p) => (p ? { ...p, threat: p.threat ? { ...p.threat } : null } : null));
   const autoWaterActive: Record<string, boolean> = { ...(prev.autoWaterActive || {}) };
+  let eco = ensureEcosystemState(prev);
+  let living = ensureLivingEcosystemState({ ...prev, eco });
+  let world = ensureWorldState({ ...prev, eco: { ...eco, living } });
+  const activeRegionId = world.activeRegionId;
+  const plotSoils = Object.fromEntries(
+    Object.entries(eco.plotSoils).map(([k, v]) => [k, { ...v }])
+  );
+  eco = { ...eco, plotSoils, living, world };
+
+  const earthwormCount = prev.helpers?.giun_dat || 0;
+  const soilHabitatBoost = (living.habitats.soil_habitat?.level || 0) * 0.3;
+  const effectiveWorms = earthwormCount + (earthwormCount > 0 ? soilHabitatBoost : 0);
   const legacyBuffs = getLegacyBuffTotals(prev);
   const helperGrowthMult = getHelperGrowthMult(prev) * (1 + legacyBuffs.growth / 100);
   const helperMoistMult = getHelperMoistSaveMult(prev) * Math.max(0.55, 1 - legacyBuffs.moist / 100);
-  const totalHelpers = HELPER_KEYS.reduce((s, k) => s + ((prev.helpers && prev.helpers[k]) || 0), 0);
+  const inMigrationGrace = t < eco.migrationGraceUntil;
 
   let autoWatered = 0;
   let autoHarvested = 0;
   let ticketsEarned = 0;
   const elapsedForAfk = prev.afk.enabled ? dt : 0;
 
+  // Batch stepping keeps long offline AFK catch-ups fast & bounded
+  const maxStep = dt > 48 ? 4 : 1;
   let rem = dt;
   while (rem > 0) {
-    const h = Math.min(1, rem);
+    const h = Math.min(maxStep, rem);
     rem -= h;
     t += h;
-    const w = getWeatherAt(t);
-    const dryMult = WEATHER_INFO[w].dryMult;
+    const env = getRegionalEnvironmentState(activeRegionId, t);
+    const w = env.currentWeather;
+    const stepDay = Math.floor(t / 24);
+    const stepInGrace = inMigrationGrace || t < eco.migrationGraceUntil;
+    const compatScoresByPlot: Record<string, number> = {};
 
     for (let i = 0; i < plots.length; i++) {
       const p = plots[i];
       const plotKey = String(i);
+      const soil = plotSoils[plotKey] || ensureEcosystemState({ ...prev, plots, eco, t }).plotSoils[plotKey];
+      plotSoils[plotKey] = soil;
+
       if (!p || p.health <= 0) {
         autoWaterActive[plotKey] = false;
+        // Resting recovery when empty
+        if (!p) {
+          plotSoils[plotKey] = {
+            ...applySoilNutrientStep(soil, null, h, effectiveWorms),
+            lastSimulationTime: t,
+          };
+        }
         continue;
       }
       const def = PLANTS[p.id];
       if (!def) continue;
 
-      const compat = getWeatherCompatibility(p.id, w);
-      const resist = getDroughtResist(prev, p.id);
-      const speed = getGrowthSpeed(prev, p.id, w) * helperGrowthMult * compat.speedMult;
-      const decayMult =
-        getHealthDecayMult(prev, p.id) * Math.max(0.5, 1 - legacyBuffs.resist / 100) * compat.healthResist;
-      const moistEff = getMoistureEfficiency(prev, p.id);
-      const rainGain = WEATHER_INFO[w].rainGain;
+      const prevSnap = {
+        moisture: Math.round(soil.moisture * 10) / 10,
+        fertility: soil.fertility,
+        n: Math.round(soil.nitrogen * 10) / 10,
+        p: Math.round(soil.phosphorus * 10) / 10,
+        k: Math.round(soil.potassium * 10) / 10,
+        pH: Math.round(soil.pH * 10) / 10,
+      };
+      const triggeredEvents: string[] = [];
 
-      p.moist = Math.max(
-        0,
-        Math.min(
-          100,
-          p.moist +
-            (rainGain > 0
-              ? rainGain * moistEff * h
-              : (-def.water * 30 * dryMult * resist * helperMoistMult * compat.moistMult * h) / 24)
-        )
-      );
+      const profile = getPlantEnvironmentProfile(p.id);
+      const weatherCompat = getWeatherCompatibility(p.id, w);
+      const resist = getDroughtResist(prev, p.id);
+      const moistEff = getMoistureEfficiency(prev, p.id);
+
+      // Unified water balance equation (module C)
+      soil.moisture = p.moist;
+      const wb = stepWaterBalance({
+        soil,
+        env,
+        plantProfile: profile,
+        hours: h,
+        baseWaterFactor: def.water,
+        droughtResistMult: resist,
+        helperMoistMult,
+        compatMoistMult: weatherCompat.moistMult,
+        moistureEff: moistEff,
+      });
+      p.moist = wb.nextMoisture;
+      soil.moisture = wb.nextMoisture;
 
       // Strict Smart Auto-Water Hysteresis: start when < 30%, stop when > 90%
+      // Skips unnecessary watering when rainfall is already supplying enough moisture.
       if (prev.afk.enabled && prev.afk.autoWater && p.growth < def.days) {
-        if (p.moist < 30) {
+        const rainSufficient = env.rainfall >= 3.5 && p.moist >= DEFAULT_ECOSYSTEM_CONFIG.autoWaterStartPct;
+        if (p.moist < DEFAULT_ECOSYSTEM_CONFIG.autoWaterStartPct) {
           autoWaterActive[plotKey] = true;
         }
-        if (autoWaterActive[plotKey]) {
-          while (p.moist <= 90 && water > 0) {
+        if (autoWaterActive[plotKey] && !rainSufficient) {
+          let plotWaterUsed = 0;
+          while (p.moist <= DEFAULT_ECOSYSTEM_CONFIG.autoWaterStopPct && water > 0) {
             water--;
+            plotWaterUsed++;
             p.moist = Math.min(100, p.moist + Math.round(30 * moistEff));
+            soil.moisture = p.moist;
             autoWatered++;
             stats.totalAutoWater++;
             stats.totalWater++;
             weekly.water = (weekly.water || 0) + 1;
           }
-          if (p.moist > 90) {
+          if (plotWaterUsed > 0) {
+            eco = recordWaterConsumption(eco, stepDay, plotWaterUsed);
+            triggeredEvents.push(`Tự tưới ${plotWaterUsed} giọt`);
+          }
+          if (p.moist > DEFAULT_ECOSYSTEM_CONFIG.autoWaterStopPct) {
             autoWaterActive[plotKey] = false;
           }
         }
       } else {
         autoWaterActive[plotKey] = false;
       }
+
+      // Track sustained waterlogging hours (> 92% moisture + low drainage)
+      if (p.moist > DEFAULT_ECOSYSTEM_CONFIG.waterlogThresholdPct && soil.drainageEfficiency < 72) {
+        soil.waterlogHours = Math.min(999, (soil.waterlogHours || 0) + h);
+      } else {
+        soil.waterlogHours = Math.max(0, (soil.waterlogHours || 0) - h * 1.5);
+      }
+
+      // Gentle nutrient uptake while growing (earthworms + soil habitat interact cleanly here)
+      const nutrientSoil = applySoilNutrientStep(soil, p.growth < def.days ? p.id : null, h, effectiveWorms);
+      nutrientSoil.moisture = p.moist;
+      nutrientSoil.waterlogHours = soil.waterlogHours;
+      nutrientSoil.lastSimulationTime = t;
+      plotSoils[plotKey] = nutrientSoil;
+
+      // Evaluate unified environmental compatibility (module D)
+      const envCompat = evaluateCompatibility(p.id, env, nutrientSoil);
+      compatScoresByPlot[plotKey] = envCompat.score;
+      // Avoid double-multiplying weather: weatherCompat contributes mild modifier, EcoSystem controls overall envelope
+      const blendedWeatherMult = 1 + (weatherCompat.speedMult - 1) * 0.35;
+      const speed =
+        getGrowthSpeed(prev, p.id, w) *
+        helperGrowthMult *
+        blendedWeatherMult *
+        envCompat.growthMultiplier;
+      const decayMult =
+        getHealthDecayMult(prev, p.id) *
+        Math.max(0.5, 1 - legacyBuffs.resist / 100) *
+        weatherCompat.healthResist *
+        envCompat.diseaseResistFactor;
 
       // Threats (pests & diseases) & beneficial species defense
       let threatGrowthMult = 1;
@@ -1178,6 +1318,7 @@ export function advanceTickWithReport(
           if (counterCount > 0 && Math.random() < Math.min(0.85, counterCount * 0.22 * h)) {
             p.threat = null;
             stats.totalThreatsCured = (stats.totalThreatsCured || 0) + 1;
+            triggeredEvents.push('Thiên địch diệt sâu bệnh');
           } else {
             const tDef = THREATS[p.threat.id];
             threatGrowthMult = tDef.growthPenalty;
@@ -1185,21 +1326,33 @@ export function advanceTickWithReport(
           }
         } else {
           const resistGene = getTraitLevels(prev, p.id)[5];
-          const defenseFactor = Math.max(0.15, (1 - totalHelpers * 0.08) * (1 - resistGene * 0.1));
-          let outbreakChance = 0.006 * h * defenseFactor;
-          if (p.moist > 92) outbreakChance += 0.015 * h * defenseFactor;
-          if (w === 'gat' || w === 'mua') outbreakChance += 0.006 * h * defenseFactor;
-          if (Math.random() < outbreakChance) {
-            const pool: ThreatKey[] =
-              p.moist > 92
-                ? ['thoi_re', 'nam_moc']
-                : w === 'mua'
-                  ? ['dao_on', 'nam_moc', 'sau_la']
-                  : w === 'gat'
-                    ? ['bo_tri', 'rep_sap', 'sau_la']
-                    : THREAT_KEYS;
-            const chosen = pool[Math.floor(Math.random() * pool.length)];
+          const plotEco = living.plots[plotKey];
+          const pestP = plotEco?.pestPressure ?? 15;
+          const diseaseP = plotEco?.diseasePressure ?? 10;
+          const geneDefense = 1 - resistGene * 0.1;
+
+          // Separate pest vs disease outbreak rolls driven by P2 pressure indices
+          const pestRollChance = 0.003 * h * (0.4 + pestP / 65) * geneDefense;
+          let diseaseRollChance = 0.0022 * h * (0.35 + diseaseP / 65) * envCompat.diseaseResistFactor * geneDefense;
+          // Waterlogging root rot only triggers if sustained > threshold AND past migration grace period
+          const waterlogRisk =
+            !stepInGrace &&
+            p.moist > DEFAULT_ECOSYSTEM_CONFIG.waterlogThresholdPct &&
+            nutrientSoil.drainageEfficiency < 72 &&
+            nutrientSoil.waterlogHours >= DEFAULT_ECOSYSTEM_CONFIG.waterlogMinHours;
+          if (waterlogRisk) diseaseRollChance += 0.022 * h * geneDefense;
+          if (w === 'mua') diseaseRollChance += 0.003 * h * geneDefense;
+
+          if (Math.random() < diseaseRollChance) {
+            const dPool: ThreatKey[] = waterlogRisk ? ['thoi_re', 'nam_moc'] : DISEASE_THREAT_KEYS;
+            const chosen = dPool[Math.floor(Math.random() * dPool.length)];
             p.threat = { id: chosen, severity: 1, since: t };
+            triggeredEvents.push(`Phát sinh ${THREATS[chosen].name}`);
+          } else if (Math.random() < pestRollChance) {
+            const pPool: ThreatKey[] = w === 'gat' ? ['bo_tri', 'rep_sap', 'sau_la'] : PEST_THREAT_KEYS;
+            const chosen = pPool[Math.floor(Math.random() * pPool.length)];
+            p.threat = { id: chosen, severity: 1, since: t };
+            triggeredEvents.push(`Phát sinh ${THREATS[chosen].name}`);
           }
         }
       } else {
@@ -1208,20 +1361,42 @@ export function advanceTickWithReport(
 
       const floodThreshold = 95 + getTraitLevels(prev, p.id)[6]; // trait 6 helps prevent flooding!
       const ok = p.moist >= 30 && p.moist <= Math.min(100, 90 + getTraitLevels(prev, p.id)[6]);
-      const bad = p.moist < 15 || p.moist > Math.min(100, floodThreshold);
+      const bad = !stepInGrace && (p.moist < 15 || p.moist > Math.min(100, floodThreshold));
+      const moisturePenalty = stepInGrace && p.moist > floodThreshold ? 0.85 : ok ? 1 : bad ? 0.15 : 0.55;
 
       p.growth = Math.min(
         def.days,
-        p.growth + (h / 24) * speed * threatGrowthMult * (ok ? 1 : bad ? 0 : 0.4)
+        p.growth + (h / 24) * speed * threatGrowthMult * moisturePenalty
       );
       if (p.growth < def.days) {
         p.health = Math.max(0, Math.min(5, p.health + (bad ? (-h / 12) * decayMult : ok && !p.threat ? h / 24 : 0)));
       }
 
-      // AFK auto-harvest
+      if (triggeredEvents.length > 0) {
+        eco = appendSimulationLog(eco, {
+          plotId: plotKey,
+          timestamp: t,
+          previousState: prevSnap,
+          updatedState: {
+            moisture: Math.round(nutrientSoil.moisture * 10) / 10,
+            fertility: nutrientSoil.fertility,
+            n: Math.round(nutrientSoil.nitrogen * 10) / 10,
+            p: Math.round(nutrientSoil.phosphorus * 10) / 10,
+            k: Math.round(nutrientSoil.potassium * 10) / 10,
+            pH: Math.round(nutrientSoil.pH * 10) / 10,
+          },
+          appliedModifiers: [env.currentSeason.shortName, env.weatherName, `x${envCompat.growthMultiplier}`],
+          triggeredEvents,
+        });
+      }
+
+      // AFK auto-harvest (includes grounded P2 pollination bonus only for flowering/pollinated plants)
       if (prev.afk.enabled && prev.afk.autoHarvest && p.growth >= def.days && p.health > 0) {
+        const pollBonus = living.plots[plotKey]?.pollination.needsPollination
+          ? living.plots[plotKey]?.pollination.yieldBonusPct || 0
+          : 0;
         let qty = p.health > 3 ? 2 : 1;
-        if (Math.random() * 100 < getExtraYieldChance(prev, p.id)) qty += 1;
+        if (Math.random() * 100 < getExtraYieldChance(prev, p.id) + Math.max(0, envCompat.yieldBonusPct) + pollBonus) qty += 1;
         const bonusTk = Math.random() * 100 < getBonusTicketChance(prev, p.id) ? 1 : 0;
         const gainedTk = 1 + bonusTk;
 
@@ -1235,14 +1410,31 @@ export function advanceTickWithReport(
         done.harvestCount = (done.harvestCount || 0) + 1;
         weekly.harvest = (weekly.harvest || 0) + 1;
 
+        plotSoils[plotKey] = applyHarvestSoilEffect(plotSoils[plotKey], p.id);
+
         if (prev.afk.autoReplant) {
           plots[i] = { id: p.id, growth: 0, health: 5, moist: 55, fed: t - 24, threat: null };
+          plotSoils[plotKey].moisture = 55;
         } else {
           plots[i] = null;
         }
         autoWaterActive[plotKey] = false;
       }
     }
+
+    // Batch-step P2 Living Ecosystem Engine for this time slice
+    const livingStep = stepLivingEcosystemBatch(
+      prev,
+      plots,
+      plotSoils,
+      living,
+      env,
+      t,
+      h,
+      stepInGrace,
+      compatScoresByPlot
+    );
+    living = livingStep.nextLiving;
   }
 
   if (prev.afk.enabled && elapsedForAfk > 0) {
@@ -1264,6 +1456,189 @@ export function advanceTickWithReport(
     return listing;
   });
 
+  // Update active region metadata & biodiversity milestone
+  world = recordRegionalProgress(world, activeRegionId, {
+    biodiversity: living.biodiversityScore,
+    t,
+  });
+  world = {
+    ...world,
+    regions: {
+      ...world.regions,
+      [activeRegionId]: {
+        ...world.regions[activeRegionId],
+        lastSimulationTime: t,
+      },
+    },
+  };
+
+  // Multi-region AFK batch simulation for all other unlocked regions (uses each region's lastSimulationTime)
+  for (const rid of REGION_ORDER) {
+    if (rid === activeRegionId) continue;
+    const rState = world.regions[rid];
+    if (!rState || !rState.unlocked) continue;
+    const garden = rState.garden || createRegionalGarden(rid, t);
+    const rElapsed = Math.min(DEFAULT_ECOSYSTEM_CONFIG.maxCatchUpHours, Math.max(0, t - (rState.lastSimulationTime || garden.lastSimulationTime || t)));
+    if (rElapsed <= 0) continue;
+
+    const rPlots = garden.plots.map((p) => (p ? { ...p, threat: p.threat ? { ...p.threat } : null } : null));
+    const rSoils = Object.fromEntries(Object.entries(garden.plotSoils).map(([k, v]) => [k, { ...v }]));
+    const rAutoWater: Record<string, boolean> = { ...(garden.autoWaterActive || {}) };
+    let rLiving = ensureLivingEcosystemState({
+      ...prev,
+      plots: rPlots,
+      eco: { ...eco, plotSoils: rSoils, living: garden.living },
+    });
+
+    const rMaxStep = rElapsed > 48 ? 4 : 2;
+    let rRem = rElapsed;
+    let rCurT = t - rElapsed;
+    let rHarvests = 0;
+    let rAdapted = 0;
+    while (rRem > 0) {
+      const rh = Math.min(rMaxStep, rRem);
+      rRem -= rh;
+      rCurT += rh;
+      const rEnv = getRegionalEnvironmentState(rid, rCurT);
+      const rCompatMap: Record<string, number> = {};
+      const rWorms = earthwormCount + (earthwormCount > 0 ? (rLiving.habitats.soil_habitat?.level || 0) * 0.3 : 0);
+
+      for (let i = 0; i < rPlots.length; i++) {
+        const pk = String(i);
+        const rp = rPlots[i];
+        const rSoil = rSoils[pk];
+        if (!rSoil) continue;
+        if (!rp || rp.health <= 0) {
+          rAutoWater[pk] = false;
+          if (!rp) {
+            rSoils[pk] = { ...applySoilNutrientStep(rSoil, null, rh, rWorms), lastSimulationTime: rCurT };
+          }
+          continue;
+        }
+        const rDef = PLANTS[rp.id];
+        if (!rDef) continue;
+        const rProf = getPlantEnvironmentProfile(rp.id);
+        rSoil.moisture = rp.moist;
+        const rWb = stepWaterBalance({
+          soil: rSoil,
+          env: rEnv,
+          plantProfile: rProf,
+          hours: rh,
+          baseWaterFactor: rDef.water,
+          droughtResistMult: getDroughtResist(prev, rp.id),
+          helperMoistMult,
+          compatMoistMult: 1,
+          moistureEff: getMoistureEfficiency(prev, rp.id),
+        });
+        rp.moist = rWb.nextMoisture;
+        rSoil.moisture = rWb.nextMoisture;
+
+        if (prev.afk.enabled && prev.afk.autoWater && rp.growth < rDef.days) {
+          const rainOk = rEnv.rainfall >= 3.5 && rp.moist >= DEFAULT_ECOSYSTEM_CONFIG.autoWaterStartPct;
+          if (rp.moist < DEFAULT_ECOSYSTEM_CONFIG.autoWaterStartPct) rAutoWater[pk] = true;
+          if (rAutoWater[pk] && !rainOk) {
+            let used = 0;
+            while (rp.moist <= DEFAULT_ECOSYSTEM_CONFIG.autoWaterStopPct && water > 0) {
+              water--;
+              used++;
+              rp.moist = Math.min(100, rp.moist + Math.round(30 * getMoistureEfficiency(prev, rp.id)));
+              rSoil.moisture = rp.moist;
+              autoWatered++;
+              stats.totalAutoWater++;
+              stats.totalWater++;
+            }
+            if (used > 0) eco = recordWaterConsumption(eco, Math.floor(rCurT / 24), used);
+            if (rp.moist > DEFAULT_ECOSYSTEM_CONFIG.autoWaterStopPct) rAutoWater[pk] = false;
+          }
+        } else {
+          rAutoWater[pk] = false;
+        }
+
+        const rNutSoil = applySoilNutrientStep(rSoil, rp.growth < rDef.days ? rp.id : null, rh, rWorms);
+        rNutSoil.moisture = rp.moist;
+        rNutSoil.lastSimulationTime = rCurT;
+        rSoils[pk] = rNutSoil;
+
+        const rCompat = evaluateCompatibility(rp.id, rEnv, rNutSoil);
+        rCompatMap[pk] = rCompat.score;
+        const rSpeed = getGrowthSpeed(prev, rp.id, rEnv.currentWeather) * helperGrowthMult * rCompat.growthMultiplier;
+        const ok = rp.moist >= 30 && rp.moist <= 92;
+        rp.growth = Math.min(rDef.days, rp.growth + (rh / 24) * rSpeed * (ok ? 1 : 0.45));
+        if (rp.growth < rDef.days) {
+          rp.health = Math.max(0.5, Math.min(5, rp.health + (ok ? rh / 36 : -rh / 24)));
+        }
+
+        if (prev.afk.enabled && prev.afk.autoHarvest && rp.growth >= rDef.days && rp.health > 0) {
+          const suit = getPlantRegionalSuitability(rp.id, rid);
+          const qty = rp.health > 3 ? 2 : 1;
+          inv[rp.id] = (inv[rp.id] || 0) + qty;
+          got[rp.id] = (got[rp.id] || 0) + qty;
+          tk += 1;
+          ticketsEarned += 1;
+          autoHarvested++;
+          rHarvests++;
+          if (suit.isNative || rCompat.score >= 72) rAdapted++;
+          stats.totalAutoHarvest++;
+          stats.totalHarvest++;
+          done.harvestCount = (done.harvestCount || 0) + 1;
+          weekly.harvest = (weekly.harvest || 0) + 1;
+          rSoils[pk] = applyHarvestSoilEffect(rSoils[pk], rp.id);
+          if (prev.afk.autoReplant) {
+            rPlots[i] = { id: rp.id, growth: 0, health: 5, moist: 55, fed: rCurT - 24, threat: null };
+            rSoils[pk].moisture = 55;
+          } else {
+            rPlots[i] = null;
+          }
+          rAutoWater[pk] = false;
+        }
+      }
+
+      rLiving = stepLivingEcosystemBatch(
+        prev,
+        rPlots,
+        rSoils,
+        rLiving,
+        rEnv,
+        rCurT,
+        rh,
+        rCurT < eco.migrationGraceUntil,
+        rCompatMap
+      ).nextLiving;
+    }
+
+    world = {
+      ...world,
+      regions: {
+        ...world.regions,
+        [rid]: {
+          ...world.regions[rid],
+          lastSimulationTime: t,
+          garden: {
+            gardenId: `garden_${rid}`,
+            regionId: rid,
+            plots: rPlots,
+            autoWaterActive: rAutoWater,
+            plotSoils: rSoils,
+            living: rLiving,
+            lastSimulationTime: t,
+          },
+        },
+      },
+    };
+    if (rHarvests > 0) {
+      for (let hi = 0; hi < rHarvests; hi++) {
+        world = recordRegionalProgress(world, rid, {
+          harvested: true,
+          adapted: hi < rAdapted,
+          biodiversity: rLiving.biodiversityScore,
+          t,
+        });
+      }
+    } else {
+      world = recordRegionalProgress(world, rid, { biodiversity: rLiving.biodiversityScore, t });
+    }
+  }
+
   const nextState: GameState = {
     ...prev,
     t,
@@ -1275,6 +1650,14 @@ export function advanceTickWithReport(
     stats,
     plots,
     autoWaterActive,
+    eco: {
+      ...eco,
+      plotSoils,
+      living,
+      world,
+      waterConsumedDay: day,
+      waterConsumedToday: eco.waterConsumedDay === day ? eco.waterConsumedToday : 0,
+    },
     day,
     week,
     done: newDay ? {} : done,

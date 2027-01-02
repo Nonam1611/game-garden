@@ -18,15 +18,19 @@ import {
   getTraitLevels,
 } from '../game/engine';
 import type {
+  BreedingLineRecord,
   GameState,
   GeneExtract,
+  GeneticSimulationRecord,
   MutationItemKey,
   MutationKey,
   PlantSpecimen,
+  SeedBankEntry,
   ViewKey,
 } from '../game/types';
 import { CoinIcon, DropIcon, EssenceIcon, ResourceIcon } from './Icons';
 import { PlantArt } from './SceneFrame';
+import { GeneticsResearchPanel } from './GeneticsResearchPanel';
 
 interface GeneLabViewProps {
   state: GameState;
@@ -57,10 +61,15 @@ interface GeneLabViewProps {
     power: number;
   }) => void;
   onGraftGene: (extractId: string, targetSpecimenId: string) => void;
+  onSaveBreedingLine?: (line: BreedingLineRecord) => void;
+  onAddSeedBank?: (entry: SeedBankEntry) => void;
+  onRemoveSeedBank?: (entryId: string) => void;
+  onRecordSimulation?: (sim: GeneticSimulationRecord) => void;
+  onClaimConservation?: (missionId: string) => void;
   onNavigate?: (view: ViewKey) => void;
 }
 
-type LabTab = 'breed' | 'graft' | 'tree';
+type LabTab = 'breed' | 'graft' | 'tree' | 'p5';
 
 const EXTRACT_COST = { coin: 40, essence: 12 };
 const GRAFT_COST = { coin: 30, essence: 8 };
@@ -72,6 +81,11 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
   onBreed,
   onExtractGene,
   onGraftGene,
+  onSaveBreedingLine,
+  onAddSeedBank,
+  onRemoveSeedBank,
+  onRecordSimulation,
+  onClaimConservation,
   onNavigate,
 }) => {
   const [tab, setTab] = useState<LabTab>('breed');
@@ -208,6 +222,7 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
           { key: 'breed' as LabTab, label: 'Lai tạo & Đột biến', icon: <Dna className="w-4 h-4" /> },
           { key: 'graft' as LabTab, label: `Chiết xuất & Cấy ghép (${state.geneExtracts?.length || 0})`, icon: <TestTube2 className="w-4 h-4" /> },
           { key: 'tree' as LabTab, label: `Cây gia phả (${activeSpecs.length})`, icon: <GitBranch className="w-4 h-4" /> },
+          { key: 'p5' as LabTab, label: 'Nghiên cứu di truyền', icon: <FlaskConical className="w-4 h-4" /> },
         ].map((item) => (
           <button
             key={item.key}
@@ -935,6 +950,18 @@ export const GeneLabView: React.FC<GeneLabViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 4: P5 GENETIC RESEARCH, PREDICTION, SELECTION & SEED BANK */}
+      {tab === 'p5' && (
+        <GeneticsResearchPanel
+          state={state}
+          onSaveBreedingLine={onSaveBreedingLine || (() => {})}
+          onAddSeedBank={onAddSeedBank || (() => {})}
+          onRemoveSeedBank={onRemoveSeedBank || (() => {})}
+          onRecordSimulation={onRecordSimulation || (() => {})}
+          onClaimConservation={onClaimConservation || (() => {})}
+        />
       )}
     </div>
   );

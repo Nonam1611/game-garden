@@ -50,7 +50,33 @@ import {
   getWeatherAt,
   getWeatherCompatibility,
 } from '../game/engine';
-import type { AfkState, FertilizerKey, GameState, HelperKey, PlantSpecimen, ViewKey } from '../game/types';
+import {
+  SOIL_TYPES,
+  evaluatePlotCompatibility,
+  getEnvironmentState,
+  getPlotSoil,
+} from '../game/ecosystem';
+import {
+  HELPER_ECO_PROFILES,
+  computeHelperActivity,
+  ensureLivingEcosystemState,
+  getThreatCounterDescription,
+} from '../game/livingEcosystem';
+import {
+  REGION_DEFS,
+  ensureWorldState,
+  getRegionExpandPlotCost,
+  getRegionalEnvironmentState,
+} from '../game/world';
+import type { AfkState, FertilizerKey, GameState, HabitatKey, HelperKey, PlantSpecimen, RegionKey, SoilTypeKey, ViewKey } from '../game/types';
+import { PlantCompatibilityPanel, SeasonDashboard, SoilInspectorPanel } from './EcosystemPanels';
+import {
+  EcosystemOverviewPanel,
+  HabitatManagerPanel,
+  PlotEcologyStrip,
+  WildlifeInspectorCard,
+} from './LivingEcosystemPanels';
+import { WorldMapPanel } from './WorldMapPanel';
 import { BoostIcon, CoinIcon, DropIcon, ResourceIcon, StarBadgeIcon, UniversalBagIcon } from './Icons';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
@@ -76,6 +102,10 @@ interface GardenViewProps {
   onUpdateAfk: (patch: Partial<AfkState>) => void;
   onCureThreat: (plotIdx: number) => void;
   onAdoptHelper: (helperKey: HelperKey) => void;
+  onUpgradeHabitat: (habitatKey: HabitatKey) => void;
+  onSelectRegion: (regionId: RegionKey) => void;
+  onUnlockRegion: (regionId: RegionKey) => void;
+  onClaimRegionMission: (regionId: RegionKey, missionId: string) => void;
   onNavigate: (view: ViewKey) => void;
 }
 
@@ -91,15 +121,46 @@ export const GardenView: React.FC<GardenViewProps> = ({
   onUpdateAfk,
   onCureThreat,
   onAdoptHelper,
+  onUpgradeHabitat,
+  onSelectRegion,
+  onUnlockRegion,
+  onClaimRegionMission,
   onNavigate,
 }) => {
+  const [subView, setSubView] = useState<'garden' | 'map' | 'journal'>('garden');
+  const [selectedHelper, setSelectedHelper] = useState<HelperKey | null>(null);
+  const [reducedEffects, setReducedEffects] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vuonmam_reduced_eco_fx') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleReducedEffects = () => {
+    setReducedEffects((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('vuonmam_reduced_eco_fx', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const sky = getSkyMode(state.t);
   const weather = getWeatherAt(state.t);
   const wInfo = WEATHER_INFO[weather];
   const env = getMutationEnvironment(state.t);
+  const world = ensureWorldState(state);
+  const activeRegionId = world.activeRegionId;
+  const activeRegionDef = REGION_DEFS[activeRegionId];
+  const ecoEnv = getRegionalEnvironmentState(activeRegionId, state.t);
+  const living = ensureLivingEcosystemState(state);
   const legacyBuffs = getLegacyBuffTotals(state);
   const pollinator = getPollinatorBonus(state);
-  const nextUnlockCost = PLOT_UNLOCK_COSTS[state.plots.length] || 0;
+  const nextUnlockCost = activeRegionDef.isHomeRegion
+    ? PLOT_UNLOCK_COSTS[state.plots.length] || 0
+    : getRegionExpandPlotCost(activeRegionId, state.plots.length);
   const ripeCount = state.plots.filter((p) => p && p.health > 0 && p.growth >= PLANTS[p.id].days).length;
   const emptyCount = state.plots.filter((p) => p === null).length;
   const threatCount = state.plots.filter((p) => p && p.health > 0 && p.threat).length;
@@ -118,13 +179,54 @@ export const GardenView: React.FC<GardenViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Region & World Sub-view Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--paper)] border border-[var(--line)] rounded-xl w-fit">
+        <button
+          onClick={() => setSubView('garden')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+            subView === 'garden' ? 'bg-[var(--green)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Khu vườn ({activeRegionDef.shortName})
+        </button>
+        <button
+          onClick={() => setSubView('map')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+            subView === 'map' ? 'bg-[var(--green)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Bản đồ thế giới (5 vùng)
+        </button>
+        <button
+          onClick={() => setSubView('journal')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+            subView === 'journal' ? 'bg-[var(--green)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Sổ vùng đất
+        </button>
+      </div>
+
+      {subView !== 'garden' && (
+        <WorldMapPanel
+          state={state}
+          mode={subView}
+          onSelectRegion={onSelectRegion}
+          onUnlockRegion={onUnlockRegion}
+          onClaimMission={onClaimRegionMission}
+          onEnterGarden={() => setSubView('garden')}
+        />
+      )}
+
+      {subView === 'garden' && (
+      <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold text-[var(--ink)] tabular-nums">
-            Khu vườn của bạn ({state.plots.length}/{MAX_PLOTS} luống)
+            {activeRegionDef.regionName} ({state.plots.length}/{activeRegionDef.maxPlots} luống)
           </h2>
           <p className="text-sm text-[var(--mut)]">
-            {wInfo.name}: {wInfo.desc}
+            {ecoEnv.weatherName} ({ecoEnv.currentTemperature}°C) · {wInfo.desc}
             {state.plots.some(Boolean) && (
               <span className="ml-1.5 text-[var(--ink)] font-medium tabular-nums">
                 · Rất hợp {compatIdealCount} · Hợp {compatGoodCount}
@@ -172,7 +274,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
               Gieo hợp trời ({emptyCount})
             </button>
           )}
-          {state.plots.length < MAX_PLOTS && (
+          {state.plots.length < activeRegionDef.maxPlots && (
             <button
               onClick={onUnlockPlot}
               disabled={state.coin < nextUnlockCost}
@@ -184,6 +286,16 @@ export const GardenView: React.FC<GardenViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Season & Climate Dashboard (P1 EcoSystem Engine) */}
+      <SeasonDashboard state={state} />
+
+      {/* Living Ecosystem Overview (P2 Biodiversity, Pollination, Pest/Disease Pressure & Events) */}
+      <EcosystemOverviewPanel
+        state={state}
+        reducedEffects={reducedEffects}
+        onToggleReducedEffects={toggleReducedEffects}
+      />
 
       {/* AFK / Idle Mode Bar */}
       <section
@@ -297,15 +409,15 @@ export const GardenView: React.FC<GardenViewProps> = ({
                   : { label: `Còn ~${remDays.toFixed(1)} ngày`, cls: 'text-[var(--mut)]' };
 
           const compat = getWeatherCompatibility(plot.id, weather);
+          const plotSoil = getPlotSoil(state, idx);
+          const ecoCompat = evaluatePlotCompatibility(state, idx, plot.id);
           const evoStars = getEvolutionStars(state, plot.id);
           const compatCls =
-            compat.level === 'ideal'
+            ecoCompat && ecoCompat.score >= 75
               ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-              : compat.level === 'good'
-                ? 'text-teal-700 dark:text-teal-400 font-medium'
-                : compat.level === 'harsh'
-                  ? 'text-rose-700 dark:text-rose-400 font-semibold'
-                  : 'text-[var(--mut)]';
+              : ecoCompat && ecoCompat.score >= 50
+                ? 'text-amber-700 dark:text-amber-400 font-medium'
+                : 'text-rose-700 dark:text-rose-400 font-semibold';
           const threatDef = plot.threat ? THREATS[plot.threat.id] : null;
           const isFilling = Boolean(state.autoWaterActive?.[String(idx)]);
 
@@ -321,7 +433,12 @@ export const GardenView: React.FC<GardenViewProps> = ({
                   sky={sky}
                   fullMoon={env.fullMoon}
                   storm={env.storm}
+                  season={ecoEnv.currentSeason.id}
+                  soilType={plotSoil.soilType}
+                  soilMoisture={plot.moist}
                   helpers={state.helpers}
+                  reducedEffects={reducedEffects}
+                  regionId={activeRegionId}
                   compact
                   className="transition-transform group-hover:scale-[1.01]"
                 >
@@ -366,9 +483,21 @@ export const GardenView: React.FC<GardenViewProps> = ({
                     {pct}% · Ẩm {Math.round(plot.moist)}%
                   </span>
                 </div>
-                <div className={`text-[11px] ${compatCls}`}>
-                  Thời tiết: {compat.label}
+                <div className={`text-[11px] tabular-nums ${compatCls}`}>
+                  {SOIL_TYPES[plotSoil.soilType].shortName} · Môi trường {ecoCompat ? `${ecoCompat.score}% (${ecoCompat.label})` : compat.label}
                 </div>
+                {living.plots[String(idx)] && (
+                  <div className="text-[11px] text-[var(--mut)] tabular-nums flex items-center justify-between gap-1">
+                    <span>
+                      {living.plots[String(idx)].pollination.needsPollination
+                        ? `Thụ phấn ${Math.round(living.plots[String(idx)].pollination.pollinationIndex)}%`
+                        : 'Không cần thụ phấn'}
+                    </span>
+                    <span>
+                      Sâu {Math.round(living.plots[String(idx)].pestPressure)} · Bệnh {Math.round(living.plots[String(idx)].diseasePressure)}
+                    </span>
+                  </div>
+                )}
 
                 {threatDef && !dead && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-rose-500/12 border border-rose-500/35 px-2.5 py-1.5 text-xs">
@@ -419,7 +548,10 @@ export const GardenView: React.FC<GardenViewProps> = ({
         })}
       </div>
 
-      {/* Beneficial Companion Species Panel */}
+      {/* Habitat Manager Panel (P2 Living Ecosystem) */}
+      <HabitatManagerPanel state={state} onUpgradeHabitat={onUpgradeHabitat} />
+
+      {/* Beneficial Companion Species Panel with Wildlife Inspector */}
       <section className="rounded-2xl bg-[var(--paper)] border border-[var(--line)] p-5 shadow-[0_3px_0_var(--line)] space-y-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
@@ -427,7 +559,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
               Sinh vật hỗ trợ luống đất
             </h3>
             <p className="text-xs text-[var(--mut)]">
-              Giúp tơi đất, giữ ẩm, thụ phấn nhanh lớn và tự động diệt sâu bệnh, dịch bệnh trên vườn.
+              Chọn từng loài để xem hồ sơ sinh thái, chu kỳ ngày/đêm, sinh cảnh ưa thích và mục tiêu tương tác thực tế.
             </p>
           </div>
           <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -441,20 +573,45 @@ export const GardenView: React.FC<GardenViewProps> = ({
           </div>
         )}
 
+        {selectedHelper && (
+          <WildlifeInspectorCard
+            state={state}
+            helperKey={selectedHelper}
+            onClose={() => setSelectedHelper(null)}
+          />
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {HELPER_KEYS.map((key) => {
             const hDef = HELPERS[key];
+            const profile = HELPER_ECO_PROFILES[key];
+            const activity = computeHelperActivity(key, ecoEnv, living.habitats);
             const owned = state.helpers?.[key] || 0;
             const maxed = owned >= hDef.maxCount;
             const cost = Math.round(hDef.costCoin * (1 + owned * 0.35));
-            const counterNames = hDef.counters.map((cid) => THREATS[cid].name).join(', ');
+            const isSelected = selectedHelper === key;
+            const targetHint = profile.interactionTargets.plants
+              ? 'Thụ phấn cây ra hoa'
+              : profile.interactionTargets.soil
+                ? 'Cải tạo đất P1'
+                : profile.interactionTargets.pests?.length
+                  ? `Săn: ${profile.interactionTargets.pests.map((cid) => THREATS[cid].name).join(', ')}`
+                  : 'Giám sát sinh thái đêm';
 
             return (
               <div
                 key={key}
-                className="rounded-xl bg-[var(--paper-alt)] border border-[var(--line)] p-3.5 flex flex-col justify-between gap-2.5"
+                className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 transition-colors ${
+                  isSelected
+                    ? 'bg-emerald-500/8 border-[var(--green)]'
+                    : 'bg-[var(--paper-alt)] border-[var(--line)]'
+                }`}
               >
-                <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedHelper((cur) => (cur === key ? null : key))}
+                  className="text-left space-y-1 cursor-pointer"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2 font-display font-bold text-sm text-[var(--ink)]">
                       {HELPER_ICONS[key]}
@@ -464,11 +621,14 @@ export const GardenView: React.FC<GardenViewProps> = ({
                       {owned}/{hDef.maxCount}
                     </span>
                   </div>
+                  <div className="text-[11px] font-semibold text-[var(--green)]">
+                    {profile.roleLabel} · {activity.status === 'active' ? 'Hoạt động' : activity.status === 'reduced' ? 'Giảm hiệu quả' : 'Đang nghỉ'}
+                  </div>
                   <p className="text-xs text-[var(--mut)] leading-relaxed">{hDef.desc}</p>
                   <div className="text-[11px] font-medium text-[var(--ink)]">
-                    Khắc chế: {counterNames}
+                    {targetHint}
                   </div>
-                </div>
+                </button>
                 <button
                   onClick={() => onAdoptHelper(key)}
                   disabled={maxed || state.coin < cost}
@@ -481,6 +641,8 @@ export const GardenView: React.FC<GardenViewProps> = ({
           })}
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 };
@@ -704,6 +866,7 @@ interface PlantCareViewProps {
   onUseFertilizer: (fertKey: FertilizerKey) => void;
   onUseBoost: () => void;
   onCureThreat: (plotIdx: number) => void;
+  onSwitchSoil: (plotIdx: number, soilType: SoilTypeKey) => void;
   onGoMix: () => void;
 }
 
@@ -719,6 +882,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
   onUseFertilizer,
   onUseBoost,
   onCureThreat,
+  onSwitchSoil,
   onGoMix,
 }) => {
   const [confirmPull, setConfirmPull] = useState(false);
@@ -761,6 +925,8 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
   };
 
   const env = getMutationEnvironment(state.t);
+  const ecoEnv = getEnvironmentState(state.t);
+  const plotSoil = getPlotSoil(state, plotIndex);
   const compat = getWeatherCompatibility(plot.id, weather);
   const evoStars = getEvolutionStars(state, plot.id);
   const spTrait = getSpecialTraitForPlant(state, plot.id);
@@ -805,6 +971,9 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
             sky={sky}
             fullMoon={env.fullMoon}
             storm={env.storm}
+            season={ecoEnv.currentSeason.id}
+            soilType={plotSoil.soilType}
+            soilMoisture={plot.moist}
             helpers={state.helpers}
             className="min-h-[300px] sm:min-h-[360px] flex items-end justify-center"
           >
@@ -881,6 +1050,7 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
                     {THREATS[plot.threat.id].kind}: {THREATS[plot.threat.id].name}
                   </div>
                   <p className="text-[var(--mut)]">{THREATS[plot.threat.id].desc}</p>
+                  <p className="text-[11px] text-[var(--ink)] font-medium">{getThreatCounterDescription(plot.threat.id)}</p>
                 </div>
                 <button
                   onClick={() => onCureThreat(plotIndex)}
@@ -1036,6 +1206,15 @@ export const PlantCareView: React.FC<PlantCareViewProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* P2 Living Ecosystem: Plot Pollination, Pest & Disease Pressures */}
+      <PlotEcologyStrip state={state} plotIndex={plotIndex} />
+
+      {/* P1 EcoSystem Engine: Soil Inspector & Plant Compatibility Panels */}
+      <div className="grid gap-5 lg:grid-cols-2 items-start">
+        <SoilInspectorPanel state={state} plotIndex={plotIndex} onSwitchSoil={onSwitchSoil} />
+        <PlantCompatibilityPanel state={state} plotIndex={plotIndex} />
       </div>
     </div>
   );

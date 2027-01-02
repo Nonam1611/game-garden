@@ -19,6 +19,7 @@ import {
 import { ACHIEVEMENTS, getAchievementTarget } from '../game/achievements';
 import { PLANT_IDS, PLANTS, RESTORATION_ZONES, SHARDS_PER_CARD, TIERS, WEATHER_INFO } from '../game/data';
 import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt, getPlayDay } from '../game/engine';
+import { getEnvironmentState } from '../game/ecosystem';
 import type { GameState, ViewKey } from '../game/types';
 import { PlantArt, SceneFrame } from './SceneFrame';
 
@@ -36,6 +37,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const sky = getSkyMode(state.t);
   const weather = getWeatherAt(state.t);
   const env = getMutationEnvironment(state.t);
+  const ecoEnv = getEnvironmentState(state.t);
   const wInfo = WEATHER_INFO[weather];
   const featuredId = getFeaturedPlantId(state.day);
   const ownedCount = Object.keys(state.lv).length;
@@ -195,6 +197,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               sky={sky}
               fullMoon={env.fullMoon}
               storm={env.storm}
+              season={ecoEnv.currentSeason.id}
               helpers={state.helpers}
               className="flex-1 min-h-[220px] flex flex-col justify-end"
             >
@@ -210,10 +213,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="lg:col-span-5 flex flex-col justify-between gap-4 p-2 sm:p-3">
             <div className="space-y-2.5">
-              <div className="flex items-center gap-2 text-xs text-[var(--mut)] font-medium">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--mut)] font-medium tabular-nums">
                 <span>Ngày {getPlayDay(state)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{Math.floor(((state.t % 24) + 24) % 24)}:00</span>
+                <span>{ecoEnv.currentSeason.name} ({ecoEnv.currentSeason.dayInSeason}/7)</span>
+                <span aria-hidden="true">·</span>
+                <span>{ecoEnv.currentTemperature}°C</span>
                 <span aria-hidden="true">·</span>
                 <span>{env.label}</span>
               </div>

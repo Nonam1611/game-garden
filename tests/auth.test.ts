@@ -6,9 +6,9 @@ process.env.MCP_OAUTH_SECRET = 'test-secret-0123456789-0123456789';
 delete process.env.SUPABASE_URL;
 const { handleLocalAuth } = await import('../server/mcpOAuth');
 
-async function call(body: Record<string, unknown>) {
+async function call(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
-    method: 'POST', url: '/api/auth/local', headers: {}, socket: { remoteAddress: '1.1.1.1' },
+    method: 'POST', url: '/api/auth/local', headers, socket: { remoteAddress: '1.1.1.1' },
   });
   let status = 0;
   let data: any = {};
@@ -35,4 +35,19 @@ test('thử sai quá 8 lần thì bị khóa', async () => {
   await call({ mode: 'register', username: 'Hoa', pin: '111222' });
   for (let i = 0; i < 8; i++) assert.equal((await call({ mode: 'login', username: 'Hoa', pin: '000000' })).status, 401);
   assert.equal((await call({ mode: 'login', username: 'Hoa', pin: '111222' })).status, 429);
+});
+test('đăng xuất chặn yêu cầu thiếu header hoặc sai origin', async () => {
+  assert.equal((await call({ mode: 'logout' }, {})).status, 403);
+  assert.equal(
+    (await call({ mode: 'logout' }, { host: 'vuonmam.test', origin: 'https://evil.test', 'x-requested-with': 'fetch' })).status,
+    403
+  );
+  assert.equal(
+    (await call({ mode: 'logout' }, { host: 'vuonmam.test', origin: 'https://vuonmam.test', 'x-requested-with': 'fetch' })).status,
+    200
+  );
+  assert.equal(
+    (await call({ mode: 'logout' }, { 'x-requested-with': 'fetch' })).status,
+    200
+  );
 });

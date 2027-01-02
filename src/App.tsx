@@ -25,6 +25,7 @@ import {
   Flame,
   FlaskConical,
   Grid2x2,
+  Microscope,
   HelpCircle,
   Home,
   Moon,
@@ -72,6 +73,7 @@ const PuzzlesView = lazy(() => import('./components/PuzzlesView').then((m) => ({
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
 const BattlePrepView = lazy(() => import('./components/BattlePrepView').then((m) => ({ default: m.BattlePrepView })));
+const ResearchCenterView = lazy(() => import('./components/ResearchCenterView').then((m) => ({ default: m.ResearchCenterView })));
 import { auth, googleProvider, testFirestoreConnection } from './firebase';
 import { getAchievementReward, getAchievementTarget } from './game/achievements';
 import { playSound } from './game/audio';
@@ -151,6 +153,7 @@ import type {
   FertilizerKey,
   GameState,
   GeneExtract,
+  HabitatKey,
   HelperKey,
   LegacyPlantEntry,
   MaterialKey,
@@ -164,10 +167,64 @@ import type {
   ShopItem,
   SkillLevels,
   SkillMaterialKey,
+  SoilTypeKey,
   SpecialMaterialKey,
   TraitLevels,
   ViewKey,
   WeeklyQuestDef,
+} from './game/types';
+import {
+  SOIL_TYPES,
+  SPECIAL_FERTILIZER_SOIL_EFFECTS,
+  applyCropRotationBonus,
+  applyFertilizerToSoil,
+  applyHarvestSoilEffect,
+  createPlotSoilState,
+  ensureEcosystemState,
+  evaluatePlotCompatibility,
+  getCompostSoilDelta,
+  getPlotSoil,
+  recordWaterConsumption,
+  switchPlotSoilType,
+} from './game/ecosystem';
+import {
+  HABITAT_DEFS,
+  buildOrUpgradeHabitat,
+  ensureLivingEcosystemState,
+  getHabitatUpgradeCost,
+} from './game/livingEcosystem';
+import {
+  REGION_DEFS,
+  REGION_MISSIONS,
+  ensureWorldState,
+  getMasteryLevelFromXp,
+  getPlantRegionalSuitability,
+  getRegionExpandPlotCost,
+  recordRegionalProgress,
+  switchActiveRegion,
+  unlockRegion,
+} from './game/world';
+import {
+  ensureResearchState,
+  recordArticleDiscovered,
+  recordExperimentRun,
+  recordSpeciesResearch,
+} from './game/research';
+import {
+  CONSERVATION_MISSIONS,
+  addSeedBankEntry,
+  calculateGeneticDiversityIndex,
+  ensureGeneticsState,
+  recordGeneticSimulation,
+  removeSeedBankEntry,
+  saveBreedingLine,
+} from './game/genetics';
+import type {
+  BreedingLineRecord,
+  ExperimentRunRecord,
+  GeneticSimulationRecord,
+  RegionKey,
+  SeedBankEntry,
 } from './game/types';
 
 const LOCAL_ACCOUNTS_KEY = 'vuon_mam_local_accounts_v1';
@@ -1080,6 +1137,11 @@ export default function App() {
   const handleSow = (plantId: string, specimen?: PlantSpecimen) => {
     setState((prev) => {
       const plots = [...prev.plots];
+      const eco = ensureEcosystemState(prev);
+      const key = String(selectedPlot);
+      const prevSoil = eco.plotSoils[key] || getPlotSoil(prev, selectedPlot);
+      const rotated = applyCropRotationBonus(prevSoil, plantId);
+      const nextSoil = { ...rotated, moisture: 55, lastSimulationTime: prev.t };
       plots[selectedPlot] = {
         id: plantId,
         growth: 0,
@@ -1090,14 +1152,19 @@ export default function App() {
         mutation: specimen?.mutation || 'none',
         leafHue: specimen?.leafHue || 0,
       };
+      const rotatedMsg = prevSoil.lastPlantId && prevSoil.lastPlantId !== plantId ? ' (+luân canh phục hồi đất)' : '';
       sfx('click');
       notify(
         specimen
-          ? `Đã gieo ${specimen.nickname} (${MUTATIONS[specimen.mutation].name}) vào ô #${selectedPlot + 1}.`
-          : `Đã gieo ${PLANTS[plantId].n} vào ô #${selectedPlot + 1}.`
+          ? `Đã gieo ${specimen.nickname} (${MUTATIONS[specimen.mutation].name}) vào ô #${selectedPlot + 1}${rotatedMsg}.`
+          : `Đã gieo ${PLANTS[plantId].n} vào ô #${selectedPlot + 1}${rotatedMsg}.`
       );
       markDirty();
-      return { ...prev, plots };
+      return {
+        ...prev,
+        plots,
+        eco: { ...eco, plotSoils: { ...eco.plotSoils, [key]: nextSoil } },
+      };
     });
     setView('plant');
   };
@@ -1111,6 +1178,10 @@ export default function App() {
     setSelectedPlot(emptyIdx);
     setState((prev) => {
       const plots = [...prev.plots];
+      const eco = ensureEcosystemState(prev);
+      const key = String(emptyIdx);
+      const prevSoil = eco.plotSoils[key] || getPlotSoil(prev, emptyIdx);
+      const nextSoil = { ...applyCropRotationBonus(prevSoil, plantId), moisture: 55, lastSimulationTime: prev.t };
       plots[emptyIdx] = {
         id: plantId,
         growth: 0,
@@ -1118,7 +1189,7 @@ export default function App() {
         moist: 55,
         fed: prev.t - 24,
       };
-      return { ...prev, plots };
+      return { ...prev, plots, eco: { ...eco, plotSoils: { ...eco.plotSoils, [key]: nextSoil } } };
     });
     sfx('click');
     notify(`Đã gieo ${PLANTS[plantId].n} vào ô #${emptyIdx + 1}.`);
@@ -1131,17 +1202,36 @@ export default function App() {
       const p = prev.plots[selectedPlot];
       if (!p || prev.water <= 0 || p.health <= 0 || p.growth >= PLANTS[p.id].days) return prev;
       const moistGain = Math.round(30 * getMoistureEfficiency(prev, p.id));
+      const nextMoist = Math.min(100, p.moist + moistGain);
       const plots = prev.plots.map((item, idx) =>
-        idx === selectedPlot && item
-          ? { ...item, moist: Math.min(100, item.moist + moistGain) }
-          : item
+        idx === selectedPlot && item ? { ...item, moist: nextMoist } : item
       );
+      let eco = ensureEcosystemState(prev);
+      const key = String(selectedPlot);
+      const curSoil = eco.plotSoils[key] || getPlotSoil(prev, selectedPlot);
+      eco = recordWaterConsumption(
+        {
+          ...eco,
+          plotSoils: {
+            ...eco.plotSoils,
+            [key]: { ...curSoil, moisture: nextMoist, lastSimulationTime: prev.t },
+          },
+        },
+        prev.day,
+        1
+      );
+      const world = ensureWorldState({ ...prev, eco });
+      eco = {
+        ...eco,
+        world: recordRegionalProgress(world, world.activeRegionId, { watered: 1, t: prev.t }),
+      };
       sfx('water');
       markDirty();
       return {
         ...prev,
         water: prev.water - 1,
         plots,
+        eco,
         weekly: { ...prev.weekly, water: (prev.weekly.water || 0) + 1 },
         stats: { ...prev.stats, totalWater: prev.stats.totalWater + 1 },
       };
@@ -1152,16 +1242,23 @@ export default function App() {
     setState((prev) => {
       let water = prev.water;
       let wateredCount = 0;
-      const plots = prev.plots.map((p) => {
+      let eco = ensureEcosystemState(prev);
+      const nextSoils = { ...eco.plotSoils };
+      const plots = prev.plots.map((p, idx) => {
         if (!p || water <= 0 || p.health <= 0 || p.growth >= PLANTS[p.id].days || p.moist >= 80) {
           return p;
         }
         water--;
         wateredCount++;
         const moistGain = Math.round(30 * getMoistureEfficiency(prev, p.id));
-        return { ...p, moist: Math.min(100, p.moist + moistGain) };
+        const nextMoist = Math.min(100, p.moist + moistGain);
+        const key = String(idx);
+        const curSoil = nextSoils[key] || getPlotSoil(prev, idx);
+        nextSoils[key] = { ...curSoil, moisture: nextMoist, lastSimulationTime: prev.t };
+        return { ...p, moist: nextMoist };
       });
       if (wateredCount === 0) return prev;
+      eco = recordWaterConsumption({ ...eco, plotSoils: nextSoils }, prev.day, wateredCount);
       sfx('water');
       notify(`Đã tưới ${wateredCount} luống đất.`);
       markDirty();
@@ -1169,6 +1266,7 @@ export default function App() {
         ...prev,
         water,
         plots,
+        eco,
         weekly: { ...prev.weekly, water: (prev.weekly.water || 0) + wateredCount },
         stats: { ...prev.stats, totalWater: prev.stats.totalWater + wateredCount },
       };
@@ -1192,6 +1290,8 @@ export default function App() {
       });
       const bestPool = ranked.slice(0, Math.min(3, ranked.length));
       const plots = [...prev.plots];
+      const eco = ensureEcosystemState(prev);
+      const nextSoils = { ...eco.plotSoils };
       let sown = 0;
       emptyIndices.forEach((slotIdx, i) => {
         const plantId = bestPool[i % bestPool.length];
@@ -1202,12 +1302,15 @@ export default function App() {
           moist: 58,
           fed: prev.t - 24,
         };
+        const key = String(slotIdx);
+        const curSoil = nextSoils[key] || getPlotSoil(prev, slotIdx);
+        nextSoils[key] = { ...applyCropRotationBonus(curSoil, plantId), moisture: 58, lastSimulationTime: prev.t };
         sown++;
       });
       sfx('click');
       notify(`Đã gieo nhanh ${sown} luống cây hợp thời tiết ${WEATHER_INFO[curWeather].name}!`);
       markDirty();
-      return { ...prev, plots };
+      return { ...prev, plots, eco: { ...eco, plotSoils: nextSoils } };
     });
   };
 
@@ -1215,7 +1318,13 @@ export default function App() {
     const p = prev.plots[idx];
     if (!p || p.health <= 0 || p.growth < PLANTS[p.id].days) return { next: prev, msg: '', matDrops: [] };
     const plantTier = PLANTS[p.id].tier;
-    const extraChance = getExtraYieldChance(prev, p.id);
+    const ecoReport = evaluatePlotCompatibility(prev, idx, p.id);
+    const livingPlot = prev.eco?.living?.plots?.[String(idx)];
+    const pollYieldBonus = livingPlot?.pollination.needsPollination
+      ? livingPlot.pollination.yieldBonusPct || 0
+      : 0;
+    const extraChance =
+      getExtraYieldChance(prev, p.id) + Math.max(0, ecoReport?.yieldBonusPct || 0) + pollYieldBonus;
     let qty = p.health > 3 ? 2 : 1;
     if (Math.random() * 100 < extraChance) qty += 1;
 
@@ -1227,14 +1336,33 @@ export default function App() {
     const goldEss = isGolden ? 6 + plantTier * 3 : 0;
 
     const compat = getWeatherCompatibility(p.id, getWeatherAt(prev.t));
-    const isCompatHarvest = compat.level === 'ideal' || compat.level === 'good';
+    const isCompatHarvest = compat.level === 'ideal' || compat.level === 'good' || (ecoReport ? ecoReport.score >= 75 : false);
 
     const plots = [...prev.plots];
     plots[idx] = null;
+    const eco = ensureEcosystemState(prev);
+    const key = String(idx);
+    const curSoil = eco.plotSoils[key] || getPlotSoil(prev, idx);
+    const world = ensureWorldState({ ...prev, eco });
+    const suit = getPlantRegionalSuitability(p.id, world.activeRegionId);
+    const nextWorld = recordRegionalProgress(world, world.activeRegionId, {
+      harvested: true,
+      adapted: suit.isNative || (ecoReport ? ecoReport.score >= 72 : false),
+      t: prev.t,
+    });
+    const nextEco = {
+      ...eco,
+      world: nextWorld,
+      plotSoils: {
+        ...eco.plotSoils,
+        [key]: { ...applyHarvestSoilEffect(curSoil, p.id), lastSimulationTime: prev.t },
+      },
+    };
 
     let next: GameState = {
       ...prev,
       plots,
+      eco: nextEco,
       tk: prev.tk + totalTk,
       coin: prev.coin + goldCoin,
       essence: prev.essence + goldEss,
@@ -1359,17 +1487,27 @@ export default function App() {
             }
           : item
       );
+      const eco = ensureEcosystemState(prev);
+      const key = String(selectedPlot);
+      const curSoil = eco.plotSoils[key] || getPlotSoil(prev, selectedPlot);
+      const { nextSoil, warnings } = applyFertilizerToSoil(
+        curSoil,
+        getCompostSoilDelta(bag.r),
+        prev.helpers?.giun_dat || 0
+      );
+      const warnText = warnings.length > 0 ? ` ${warnings[0]}` : '';
       sfx(isPerfect ? 'upgrade' : 'click');
       notify(
         isPerfect
-          ? `Đúng công thức NPK! ${PLANTS[p.id].n} lớn vọt +${boostDays} ngày.`
-          : `Phân chưa hợp lắm, cây chỉ tăng nhẹ +${boostDays} ngày.`
+          ? `Đúng công thức NPK! ${PLANTS[p.id].n} lớn vọt +${boostDays} ngày (độ màu mỡ ${nextSoil.fertility}%).${warnText}`
+          : `Phân chưa hợp lắm, cây tăng nhẹ +${boostDays} ngày (độ màu mỡ ${nextSoil.fertility}%).${warnText}`
       );
       markDirty();
       return {
         ...prev,
         bags,
         plots,
+        eco: { ...eco, plotSoils: { ...eco.plotSoils, [key]: { ...nextSoil, lastSimulationTime: prev.t } } },
         stats: {
           ...prev.stats,
           totalPerfectFeed: prev.stats.totalPerfectFeed + (isPerfect ? 1 : 0),
@@ -1393,13 +1531,23 @@ export default function App() {
             }
           : item
       );
+      const eco = ensureEcosystemState(prev);
+      const key = String(selectedPlot);
+      const curSoil = eco.plotSoils[key] || getPlotSoil(prev, selectedPlot);
+      const { nextSoil, warnings } = applyFertilizerToSoil(
+        curSoil,
+        { n: 15, p: 15, k: 15, om: 12, phBufferToward: 6.5 },
+        prev.helpers?.giun_dat || 0
+      );
+      const warnText = warnings.length > 0 ? ` ${warnings[0]}` : '';
       sfx('upgrade');
-      notify(`Bón phân vạn năng! ${PLANTS[p.id].n} lớn nhanh +${boostDays} ngày.`);
+      notify(`Bón phân vạn năng! ${PLANTS[p.id].n} lớn nhanh +${boostDays} ngày (màu mỡ ${nextSoil.fertility}%).${warnText}`);
       markDirty();
       return {
         ...prev,
         universal: prev.universal - 1,
         plots,
+        eco: { ...eco, plotSoils: { ...eco.plotSoils, [key]: { ...nextSoil, lastSimulationTime: prev.t } } },
         stats: { ...prev.stats, totalUniversalFeed: prev.stats.totalUniversalFeed + 1 },
       };
     });
@@ -1432,16 +1580,59 @@ export default function App() {
 
   const handleUnlockPlot = () => {
     setState((prev) => {
-      if (prev.plots.length >= MAX_PLOTS) return prev;
-      const cost = PLOT_UNLOCK_COSTS[prev.plots.length];
+      const eco = ensureEcosystemState(prev);
+      const world = ensureWorldState({ ...prev, eco });
+      const activeId = world.activeRegionId;
+      const rDef = REGION_DEFS[activeId];
+      if (prev.plots.length >= rDef.maxPlots) return prev;
+      const cost = rDef.isHomeRegion
+        ? PLOT_UNLOCK_COSTS[prev.plots.length]
+        : getRegionExpandPlotCost(activeId, prev.plots.length);
       if (prev.coin < cost) return prev;
+      const newIdx = prev.plots.length;
+      const defaultSoil = rDef.soilDistribution[newIdx % rDef.soilDistribution.length] || rDef.defaultSoil;
+      const nextSoil = createPlotSoilState(newIdx, defaultSoil, 55, prev.t, prev.helpers?.giun_dat || 0);
       sfx('coin');
-      notify(`Đã mở thêm ô đất #${prev.plots.length + 1}!`);
+      notify(`Đã mở thêm ô đất #${newIdx + 1} tại ${rDef.regionName}!`);
       markDirty();
       return {
         ...prev,
         coin: prev.coin - cost,
         plots: [...prev.plots, null],
+        eco: { ...eco, world, plotSoils: { ...eco.plotSoils, [String(newIdx)]: nextSoil } },
+      };
+    });
+  };
+
+  const handleSwitchSoilType = (plotIdx: number, soilType: SoilTypeKey) => {
+    setState((prev) => {
+      const def = SOIL_TYPES[soilType];
+      if (!def) return prev;
+      const eco = ensureEcosystemState(prev);
+      const key = String(plotIdx);
+      const curSoil = eco.plotSoils[key] || getPlotSoil(prev, plotIdx);
+      if (curSoil.soilType === soilType) return prev;
+      if (prev.coin < def.switchCostCoin) {
+        notify(`Cần ${def.switchCostCoin} xu để cải tạo sang ${def.name}.`);
+        return prev;
+      }
+      const nextSoil = switchPlotSoilType(curSoil, soilType, prev.helpers?.giun_dat || 0);
+      const world = ensureWorldState({ ...prev, eco });
+      const nextWorld = recordRegionalProgress(world, world.activeRegionId, {
+        soilSwitched: true,
+        t: prev.t,
+      });
+      sfx('upgrade');
+      notify(`Đã cải tạo ô #${plotIdx + 1} sang ${def.name} (-${def.switchCostCoin} xu).`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - def.switchCostCoin,
+        eco: {
+          ...eco,
+          world: nextWorld,
+          plotSoils: { ...eco.plotSoils, [key]: { ...nextSoil, lastSimulationTime: prev.t } },
+        },
       };
     });
   };
@@ -1522,6 +1713,7 @@ export default function App() {
       const fert = FERTILIZERS[fertKey];
       const fertMult = getFertilizerBonusMult(prev, p.id);
       const boostDays = Number((fert.growthDays * fertMult).toFixed(2));
+      const nextMoist = Math.max(0, Math.min(100, p.moist + fert.moistBonus));
       const plots = prev.plots.map((item, idx) =>
         idx === selectedPlot && item
           ? {
@@ -1529,15 +1721,24 @@ export default function App() {
               fed: prev.t,
               growth: Math.min(PLANTS[item.id].days, item.growth + boostDays),
               health: Math.min(5, item.health + fert.healthGain),
-              moist: Math.max(0, Math.min(100, item.moist + fert.moistBonus)),
+              moist: nextMoist,
               threat: fert.cureThreat ? null : item.threat,
             }
           : item
+      );
+      const eco = ensureEcosystemState(prev);
+      const key = String(selectedPlot);
+      const curSoil = eco.plotSoils[key] || getPlotSoil(prev, selectedPlot);
+      const { nextSoil, warnings } = applyFertilizerToSoil(
+        { ...curSoil, moisture: nextMoist },
+        SPECIAL_FERTILIZER_SOIL_EFFECTS[fertKey],
+        prev.helpers?.giun_dat || 0
       );
       let next: GameState = {
         ...prev,
         fertilizers: { ...(prev.fertilizers || { chem_fast: 0, bio_shield: 0, mineral_gold: 0, organic_prime: 0 }), [fertKey]: avail - 1 },
         plots,
+        eco: { ...eco, plotSoils: { ...eco.plotSoils, [key]: { ...nextSoil, lastSimulationTime: prev.t } } },
         done: { ...prev.done, fertUseCount: (prev.done.fertUseCount || 0) + 1 },
         weekly: { ...prev.weekly, specialFert: (prev.weekly.specialFert || 0) + 1 },
         stats: {
@@ -1551,8 +1752,9 @@ export default function App() {
         next = addResource(next, dropKey, 1);
         bonusTxt = ` Rớt thêm 1 ${SPECIAL_MATS[dropKey].name}!`;
       }
+      const warnTxt = warnings.length > 0 ? ` ${warnings[0]}` : '';
       sfx('upgrade');
-      notify(`Đã bón ${fert.name}: +${boostDays} ngày sinh trưởng.${bonusTxt}`);
+      notify(`Đã bón ${fert.name}: +${boostDays} ngày (độ màu mỡ ${nextSoil.fertility}%).${bonusTxt}${warnTxt}`);
       markDirty();
       return next;
     });
@@ -1577,6 +1779,252 @@ export default function App() {
         helpers: {
           ...prev.helpers,
           [helperKey]: owned + 1,
+        },
+      };
+    });
+  };
+
+  const handleBuildOrUpgradeHabitat = (habitatKey: HabitatKey) => {
+    setState((prev) => {
+      const def = HABITAT_DEFS[habitatKey];
+      const eco = ensureEcosystemState(prev);
+      const living = ensureLivingEcosystemState({ ...prev, eco });
+      const curLevel = living.habitats[habitatKey]?.level || 0;
+      if (curLevel >= def.maxLevel) return prev;
+      const cost = getHabitatUpgradeCost(habitatKey, curLevel);
+      if (prev.coin < cost) {
+        notify(`Cần ${cost} xu để ${curLevel === 0 ? 'xây dựng' : 'nâng cấp'} ${def.name}.`);
+        return prev;
+      }
+      const { nextLiving, newLevel } = buildOrUpgradeHabitat(living, habitatKey);
+      const world = ensureWorldState({ ...prev, eco: { ...eco, living } });
+      const nextWorld = recordRegionalProgress(world, world.activeRegionId, {
+        habitatBuilt: curLevel === 0,
+        t: prev.t,
+      });
+      sfx('upgrade');
+      notify(
+        curLevel === 0
+          ? `Đã xây dựng ${def.name} (cấp ${newLevel}).`
+          : `Đã nâng cấp ${def.name} lên cấp ${newLevel}/${def.maxLevel}.`
+      );
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin - cost,
+        eco: {
+          ...eco,
+          living: nextLiving,
+          world: nextWorld,
+        },
+      };
+    });
+  };
+
+  const handleSelectRegion = (regionId: RegionKey) => {
+    setState((prev) => {
+      const next = switchActiveRegion(prev, regionId);
+      if (next === prev) return prev;
+      sfx('click');
+      notify(`Đã di chuyển đến ${REGION_DEFS[regionId].regionName}.`);
+      markDirty();
+      return next;
+    });
+    setSelectedPlot(0);
+  };
+
+  const handleUnlockRegion = (regionId: RegionKey) => {
+    setState((prev) => {
+      const next = unlockRegion(prev, regionId);
+      if (!next) {
+        notify('Chưa đủ điều kiện mở khóa vùng đất này.');
+        return prev;
+      }
+      sfx('upgrade');
+      notify(`Đã mở khóa vùng đất mới: ${REGION_DEFS[regionId].regionName}!`);
+      markDirty();
+      return next;
+    });
+  };
+
+  const handleClaimRegionMission = (regionId: RegionKey, missionId: string) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const world = ensureWorldState({ ...prev, eco });
+      const region = world.regions[regionId];
+      if (!region) return prev;
+      const mDef = REGION_MISSIONS[regionId].find((m) => m.missionId === missionId);
+      const mProg = region.missions[missionId];
+      if (!mDef || !mProg || !mProg.completed || mProg.claimed) return prev;
+
+      const nextMasteryXp = region.regionalMasteryXp + mDef.reward.masteryXp;
+      const updatedRegion = {
+        ...region,
+        regionalMasteryXp: nextMasteryXp,
+        regionalMasteryLevel: getMasteryLevelFromXp(nextMasteryXp),
+        missions: {
+          ...region.missions,
+          [missionId]: { ...mProg, claimed: true },
+        },
+      };
+      sfx('coin');
+      notify(`Đã nhận thưởng nhiệm vụ vùng: ${mDef.title}!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin + (mDef.reward.coin || 0),
+        tk: prev.tk + (mDef.reward.tk || 0),
+        essence: prev.essence + (mDef.reward.essence || 0),
+        universal: prev.universal + (mDef.reward.universal || 0),
+        eco: {
+          ...eco,
+          world: {
+            ...world,
+            regions: {
+              ...world.regions,
+              [regionId]: updatedRegion,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  // --- P4 Botanical Research Center Actions (never mutate plots/soil/inventory) ---
+  const handleDiscoverResearchArticle = (articleId: string) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureResearchState({ ...prev, eco });
+      const next = recordArticleDiscovered(cur, articleId, prev.t);
+      if (next === cur) return prev;
+      sfx('coin');
+      notify('Đã hoàn thành bài nghiên cứu mới!');
+      markDirty();
+      return { ...prev, eco: { ...eco, research: next } };
+    });
+  };
+
+  const handleSaveResearchExperiment = (run: ExperimentRunRecord) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureResearchState({ ...prev, eco });
+      const next = recordExperimentRun(cur, run);
+      sfx('upgrade');
+      notify(`Đã lưu thí nghiệm vào Nhật ký: ${run.title}`);
+      markDirty();
+      return { ...prev, eco: { ...eco, research: next } };
+    });
+  };
+
+  const handleMarkSpeciesResearch = (
+    plantId: string,
+    field: 'anatomyStudied' | 'physiologyStudied' | 'ecologyStudied'
+  ) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureResearchState({ ...prev, eco });
+      const next = recordSpeciesResearch(cur, plantId, field, prev.t);
+      if (next === cur) return prev;
+      sfx('click');
+      notify('Đã cập nhật hồ sơ nghiên cứu mẫu vật.');
+      markDirty();
+      return { ...prev, eco: { ...eco, research: next } };
+    });
+  };
+
+  // --- P5 Genetic Research & Seed Bank Actions (never duplicate items or auto-max genes) ---
+  const handleSaveBreedingLine = (line: BreedingLineRecord) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureGeneticsState({ ...prev, eco });
+      const next = saveBreedingLine(cur, line);
+      if (next === cur) return prev;
+      sfx('upgrade');
+      notify(`Đã lưu dòng chọn lọc: ${line.name}`);
+      markDirty();
+      return { ...prev, eco: { ...eco, genetics: next } };
+    });
+  };
+
+  const handleAddSeedBank = (entry: SeedBankEntry) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureGeneticsState({ ...prev, eco });
+      const next = addSeedBankEntry(cur, entry);
+      if (next === cur) {
+        notify('Mẫu giống tương tự đã có trong Ngân hàng hạt giống.');
+        return prev;
+      }
+      sfx('click');
+      notify(`Đã lưu bản tham chiếu vào Ngân hàng hạt giống: ${entry.label}`);
+      markDirty();
+      return { ...prev, eco: { ...eco, genetics: next } };
+    });
+  };
+
+  const handleRemoveSeedBank = (entryId: string) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureGeneticsState({ ...prev, eco });
+      const next = removeSeedBankEntry(cur, entryId);
+      sfx('click');
+      markDirty();
+      return { ...prev, eco: { ...eco, genetics: next } };
+    });
+  };
+
+  const handleRecordGeneticSimulation = (sim: GeneticSimulationRecord) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureGeneticsState({ ...prev, eco });
+      const nextGen = recordGeneticSimulation(cur, sim);
+      const resCur = ensureResearchState({ ...prev, eco });
+      const nextJournal = [
+        {
+          id: `gsim-${sim.simId}`,
+          kind: 'experiment' as const,
+          title: `Di truyền: ${sim.experimentType}`,
+          detail: sim.summary,
+          timestamp: sim.createdAt,
+        },
+        ...resCur.journal.filter((j) => j.id !== `gsim-${sim.simId}`),
+      ].slice(0, 30);
+      sfx('click');
+      notify('Đã lưu mô phỏng di truyền vào Nhật ký nghiên cứu.');
+      markDirty();
+      return {
+        ...prev,
+        eco: {
+          ...eco,
+          genetics: nextGen,
+          research: { ...resCur, journal: nextJournal },
+        },
+      };
+    });
+  };
+
+  const handleClaimConservationMission = (missionId: string) => {
+    setState((prev) => {
+      const eco = ensureEcosystemState(prev);
+      const cur = ensureGeneticsState({ ...prev, eco });
+      if (cur.conservationClaimed.includes(missionId)) return prev;
+      const mDef = CONSERVATION_MISSIONS.find((m) => m.id === missionId);
+      if (!mDef) return prev;
+      const div = calculateGeneticDiversityIndex(prev);
+      if (!mDef.check(prev, cur, div).met) return prev;
+      sfx('coin');
+      notify(`Đã nhận thưởng bảo tồn: ${mDef.title}!`);
+      markDirty();
+      return {
+        ...prev,
+        coin: prev.coin + mDef.reward.coin,
+        essence: prev.essence + mDef.reward.essence,
+        eco: {
+          ...eco,
+          genetics: {
+            ...cur,
+            conservationClaimed: [...cur.conservationClaimed, missionId],
+          },
         },
       };
     });
@@ -2617,6 +3065,7 @@ export default function App() {
     { view: 'exhibition', label: 'Hội chợ', icon: <Trophy className="w-4 h-4" /> },
     { view: 'sanctuary', label: 'Bảo tồn', icon: <ShieldCheck className="w-4 h-4" /> },
     { view: 'battle', label: 'Chinh chiến', icon: <Swords className="w-4 h-4" /> },
+    { view: 'research', label: 'Nghiên cứu', icon: <Microscope className="w-4 h-4" /> },
     { view: 'guide', label: 'Sách chăm', icon: <Award className="w-4 h-4" /> },
     { view: 'puzzle', label: 'Giải đố', icon: <Puzzle className="w-4 h-4" /> },
     { view: 'help', label: 'Cài đặt', icon: <HelpCircle className="w-4 h-4" /> },
@@ -2816,6 +3265,10 @@ export default function App() {
             onCureAllThreats={handleCureAllThreats}
             onQuickSowCompatible={handleQuickSowCompatible}
             onAdoptHelper={handleAdoptHelper}
+            onUpgradeHabitat={handleBuildOrUpgradeHabitat}
+            onSelectRegion={handleSelectRegion}
+            onUnlockRegion={handleUnlockRegion}
+            onClaimRegionMission={handleClaimRegionMission}
             onNavigate={navigate}
           />
         )}
@@ -2842,6 +3295,7 @@ export default function App() {
             onUseBoost={handleUseBoost}
             onUseFertilizer={handleUseFertilizer}
             onCureThreat={handleCureThreat}
+            onSwitchSoil={handleSwitchSoilType}
             onGoMix={() => navigate('mix')}
           />
         )}
@@ -2911,6 +3365,11 @@ export default function App() {
             onBreed={handleCrossbreed}
             onExtractGene={handleExtractGene}
             onGraftGene={handleGraftGene}
+            onSaveBreedingLine={handleSaveBreedingLine}
+            onAddSeedBank={handleAddSeedBank}
+            onRemoveSeedBank={handleRemoveSeedBank}
+            onRecordSimulation={handleRecordGeneticSimulation}
+            onClaimConservation={handleClaimConservationMission}
             onNavigate={navigate}
           />
         )}
@@ -2956,6 +3415,15 @@ export default function App() {
             onUpgradeSkill={handleUpgradeSkill}
             onClaimBattleRewards={handleClaimBattleRewards}
             onNavigate={navigate}
+          />
+        )}
+
+        {view === 'research' && (
+          <ResearchCenterView
+            state={state}
+            onDiscoverArticle={handleDiscoverResearchArticle}
+            onSaveExperiment={handleSaveResearchExperiment}
+            onMarkSpecies={handleMarkSpeciesResearch}
           />
         )}
 

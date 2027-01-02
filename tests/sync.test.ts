@@ -39,12 +39,12 @@ test('đổi tài khoản không mang vườn người trước sang, và lấy 
   assert.equal(a.state.coin, 999);
   assert.equal(readMeta(store).dirty, true);
 });
-test('bản lưu Google: không có undefined, không quá 60 khóa, đủ chợ hạt giống', () => {
+test('bản lưu Google: không có undefined, không quá 100 khóa, đủ chợ hạt giống và eco', () => {
   const s = createInitialState();
   s.exhibition.lastRank = undefined;
   const save = buildCompactSave(s);
-  assert.ok(Object.keys(save).length <= 60);
-  assert.ok('npcSeedOffers' in save && 'seedShopDay' in save);
+  assert.ok(Object.keys(save).length <= 100);
+  assert.ok('npcSeedOffers' in save && 'seedShopDay' in save && 'eco' in save);
   assert.ok(!('lastRank' in (save.exhibition as object)));
 });
 test('ngày chơi bắt đầu từ 1', () => {

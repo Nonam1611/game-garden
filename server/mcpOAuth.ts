@@ -374,20 +374,30 @@ function buildSessionCookieHeader(req: IncomingMessage, value: string, maxAgeSec
 }
 
 function verifyCsrfForCookieMutation(req: IncomingMessage): boolean {
-  if (String(req.headers['x-requested-with'] || '').trim().length > 0) return true;
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers['host'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
   const origin = String(req.headers['origin'] || '').trim();
-  if (!origin) return true;
-  try {
-    const originHost = new URL(origin).host.toLowerCase();
-    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers['host'] || '')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
+  const referer = String(req.headers['referer'] || '').trim();
+  const source = origin || referer;
+
+  if (source) {
     if (!expectedHost) return false;
-    return originHost === expectedHost;
-  } catch {
+    try {
+      return new URL(source).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return false;
   }
+
+  // Non-browser clients / same-origin fetch without Origin header must declare X-Requested-With: fetch
+  return String(req.headers['x-requested-with'] || '').trim().toLowerCase() === 'fetch';
 }
 
 interface SignedAccountPayload extends Record<string, unknown> {

@@ -1,7 +1,8 @@
 import React, { useId, useMemo } from 'react';
 import { PLANTS } from '../game/data';
 import { buildPlantSvgMarkup } from '../game/plantSvg';
-import type { HelperKey, MutationKey, WeatherKey } from '../game/types';
+import { getSoilMoistureVisual, getSoilSurfaceColor } from '../game/ecosystem';
+import type { HelperKey, MutationKey, RegionKey, SeasonKey, SoilTypeKey, WeatherKey } from '../game/types';
 
 interface PlantArtProps {
   id: string;
@@ -112,7 +113,12 @@ interface SceneFrameProps {
   compact?: boolean;
   fullMoon?: boolean;
   storm?: boolean;
+  season?: SeasonKey;
+  soilType?: SoilTypeKey;
+  soilMoisture?: number;
   helpers?: Partial<Record<HelperKey, number>>;
+  reducedEffects?: boolean;
+  regionId?: RegionKey;
   children: React.ReactNode;
 }
 
@@ -122,7 +128,12 @@ export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
   compact = false,
   fullMoon = false,
   storm = false,
+  season,
+  soilType,
+  soilMoisture,
   helpers,
+  reducedEffects = false,
+  regionId,
   children,
 }) => {
   const isNight = sky === 'night';
@@ -130,10 +141,35 @@ export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
   const isLightRain = sky === 'mua_nhe';
   const isRain = isHeavyRain || isLightRain;
   const isMist = sky === 'suong_mu';
-  const hasBee = (helpers?.ong_mat || 0) > 0;
-  const hasButterfly = (helpers?.buom_phan || 0) > 0;
-  const hasLadybug = (helpers?.bo_rua || 0) > 0;
-  const hasFrog = (helpers?.ech_xanh || 0) > 0;
+  const soilVisual = typeof soilMoisture === 'number' ? getSoilMoistureVisual(soilMoisture) : null;
+  const soilSurfaceHex =
+    soilType && typeof soilMoisture === 'number' ? getSoilSurfaceColor(soilType, soilMoisture) : null;
+  const seasonOverlay =
+    season === 'autumn'
+      ? 'bg-amber-500/10'
+      : season === 'winter'
+        ? 'bg-sky-200/14'
+        : season === 'summer'
+          ? 'bg-amber-300/6'
+          : '';
+  const regionOverlay =
+    regionId === 'rung_nhiet_doi'
+      ? 'bg-emerald-900/10'
+      : regionId === 'cao_nguyen_suong_mu'
+        ? 'bg-indigo-200/14'
+        : regionId === 'dam_lay_ho_nuoc'
+          ? 'bg-sky-600/10'
+          : regionId === 'thung_lung_kho_han'
+            ? 'bg-amber-500/12'
+            : '';
+  const showFlyingDay = !reducedEffects && !isNight && !isHeavyRain;
+  const hasBee = showFlyingDay && (helpers?.ong_mat || 0) > 0;
+  const hasButterfly = showFlyingDay && (helpers?.buom_phan || 0) > 0;
+  const hasSparrow = showFlyingDay && (helpers?.chim_se || 0) > 0;
+  const hasLadybug = !reducedEffects && (helpers?.bo_rua || 0) > 0;
+  const hasFrog = !reducedEffects && (helpers?.ech_xanh || 0) > 0;
+  const hasWorm = !reducedEffects && (helpers?.giun_dat || 0) > 0;
+  const hasOwl = !reducedEffects && isNight && (helpers?.cu_meo || 0) > 0;
 
   return (
     <div
@@ -202,7 +238,7 @@ export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
       <div className="relative z-10">{children}</div>
 
       {/* Living Symbiotic Companion Layer */}
-      {(hasBee || hasButterfly || hasLadybug || hasFrog) && (
+      {(hasBee || hasButterfly || hasSparrow || hasLadybug || hasFrog || hasWorm || hasOwl) && (
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
           {hasBee && (
             <svg className="eco-bee absolute top-[28%] left-[18%] w-5 h-5" viewBox="0 0 24 24">
@@ -218,6 +254,21 @@ export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
               <path d="M12 12c-4-7-10-4-8 1c-2 4 4 7 8 1z" fill="#a855f7" opacity="0.9" />
               <path d="M12 12c4-7 10-4 8 1c2 4-4 7-8 1z" fill="#ec4899" opacity="0.9" />
               <line x1="12" y1="8" x2="12" y2="17" stroke="#3b0764" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          )}
+          {hasSparrow && (
+            <svg className="cloud-anim absolute top-[14%] left-[42%] w-5 h-5" viewBox="0 0 24 24">
+              <path d="M4 13c4-4 7-3 8 0c2-3 5-4 8 0c-3 0-6 2-8 4c-2-2-5-4-8-4z" fill="#78350f" opacity="0.88" />
+            </svg>
+          )}
+          {hasOwl && (
+            <svg className="absolute top-[16%] left-[12%] w-5 h-5 opacity-90" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="13" rx="6" ry="7" fill="#78716c" stroke="#292524" strokeWidth="1" />
+              <circle cx="10" cy="11" r="2" fill="#fef08a" />
+              <circle cx="14" cy="11" r="2" fill="#fef08a" />
+              <circle cx="10" cy="11" r="0.8" fill="#1c1917" />
+              <circle cx="14" cy="11" r="0.8" fill="#1c1917" />
+              <path d="M11 13.5l1 1.5l1-1.5z" fill="#d97706" />
             </svg>
           )}
           {hasLadybug && (
@@ -239,7 +290,35 @@ export const SceneFrame: React.FC<SceneFrameProps> = React.memo(({
               <path d="M9.5 16q2.5 1.8 5 0" stroke="#14532d" strokeWidth="1" fill="none" strokeLinecap="round" />
             </svg>
           )}
+          {hasWorm && (
+            <svg className="absolute bottom-[1px] left-[32%] w-6 h-3 opacity-85" viewBox="0 0 28 12">
+              <path d="M2 8q4-5 8 0t8 0t8-2" stroke="#f59e0b" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+            </svg>
+          )}
         </div>
+      )}
+
+      {/* Lightweight Seasonal & Regional Atmosphere Tint */}
+      {(seasonOverlay || regionOverlay) && (
+        <div aria-hidden="true" className={`absolute inset-0 pointer-events-none z-10 ${seasonOverlay} ${regionOverlay}`} />
+      )}
+
+      {/* Soil Surface Visual Strip (dry / moist / waterlogged sheen) */}
+      {soilSurfaceHex && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-3 pointer-events-none z-10"
+          style={{
+            backgroundColor: soilSurfaceHex,
+            opacity: soilVisual === 'waterlogged' ? 0.92 : soilVisual === 'dry' ? 0.85 : 0.72,
+            backgroundImage:
+              soilVisual === 'dry'
+                ? 'repeating-linear-gradient(90deg, transparent 0px, transparent 14px, rgba(60,35,15,0.35) 14px, rgba(60,35,15,0.35) 16px)'
+                : soilVisual === 'waterlogged'
+                  ? 'linear-gradient(180deg, rgba(125,211,252,0.58) 0%, rgba(14,116,144,0.35) 100%)'
+                  : undefined,
+          }}
+        />
       )}
 
       {/* Mist / Rain overlay */}

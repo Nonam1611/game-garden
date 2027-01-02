@@ -11,6 +11,7 @@ import {
   SPECIAL_MAT_KEYS,
 } from '../game/data';
 import { findMatchingPlants, formatRecipe, hasEnoughCost } from '../game/engine';
+import { SOIL_TYPES, getPlotSoil } from '../game/ecosystem';
 import type { FertilizerKey, GameState, MaterialKey, ResourceKey } from '../game/types';
 import { ResourceIcon } from './Icons';
 
@@ -109,6 +110,28 @@ export const MixView: React.FC<MixViewProps> = ({
               <span style={{ color: SPECIAL_MATS[k].color }}>{state.specialMats?.[k] || 0}</span>
             </span>
           ))}
+        </div>
+      </div>
+
+      {/* Soil NPK Status vs Fertilizer Recipe Clarity Strip */}
+      <div className="rounded-2xl bg-[var(--paper-alt)]/80 border border-[var(--line)] px-4 py-3 space-y-1.5 text-xs">
+        <div className="font-semibold text-[var(--ink)]">
+          Lưu ý phân biệt: Công thức 4 phần (Cỏ vụn · Bột xương · Vỏ chuối) là nguyên liệu ủ phân; còn N-P-K trong đất là chỉ số dinh dưỡng riêng của từng luống.
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[var(--mut)] tabular-nums">
+          {state.plots.map((p, idx) => {
+            if (!p) return null;
+            const soil = getPlotSoil(state, idx);
+            return (
+              <span key={`soil-sum-${idx}`}>
+                Ô #{idx + 1} ({PLANTS[p.id].n} · {SOIL_TYPES[soil.soilType].shortName}):{' '}
+                <strong className="text-[var(--ink)]">
+                  N{Math.round(soil.nitrogen)}-P{Math.round(soil.phosphorus)}-K{Math.round(soil.potassium)}
+                </strong>{' '}
+                · Màu mỡ {soil.fertility}% · pH {soil.pH.toFixed(1)}
+              </span>
+            );
+          })}
         </div>
       </div>
 

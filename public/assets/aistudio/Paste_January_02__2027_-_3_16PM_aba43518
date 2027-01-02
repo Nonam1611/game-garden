@@ -1,0 +1,1253 @@
+diff --git a/firestore.rules b/firestore.rules
+index 2f7ee8d..ba6c81c 100644
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -59,7 +59,7 @@ service cloud.firestore {
+         && data.version >= 1
+         && data.version <= 20
+         && data.saveData is map
+-        && data.saveData.keys().size() <= 60
++        && data.saveData.keys().size() <= 100
+         && data.ownedCount is number
+         && data.ownedCount >= 0
+         && data.ownedCount <= 500
+diff --git a/package.json b/package.json
+index 698b30d..aa3cfad 100644
+--- a/package.json
++++ b/package.json
+@@ -9,7 +9,8 @@
+     "start": "node server.ts",
+     "preview": "vite preview",
+     "clean": "rm -rf dist server.js",
+-    "lint": "tsc --noEmit"
++    "lint": "tsc --noEmit",
++    "test": "tsx --test tests/*.test.ts"
+   },
+   "dependencies": {
+     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+diff --git a/server/mcpOAuth.ts b/server/mcpOAuth.ts
+index 860d433..3d387e5 100644
+--- a/server/mcpOAuth.ts
++++ b/server/mcpOAuth.ts
+@@ -21,6 +21,8 @@ import {
+ import { ACHIEVEMENTS } from '../src/game/achievements.ts';
+ import { formatRecipe, getWeatherAt, getWeatherForecast, localGameHour } from '../src/game/engine.ts';
+ import {
++  dbClearLoginAttempts,
++  dbCountLoginAttempt,
+   dbFindLocalUserByUsername,
+   dbGetGardenSnapshot,
+   dbInsertLocalUser,
+@@ -94,6 +96,9 @@ function getSigningSecret(): string {
+   const fromEnv = process.env['MCP_OAUTH_SECRET'];
+   if (fromEnv && fromEnv.trim().length >= 16) return fromEnv.trim();
+   if (!g.__vmOAuthFallbackSecret) {
++    if (process.env['VERCEL']) {
++      console.error('[auth] Chưa đặt MCP_OAUTH_SECRET: người chơi sẽ bị đăng xuất thất thường.');
++    }
+     g.__vmOAuthFallbackSecret = crypto.randomBytes(32).toString('hex');
+   }
+   return g.__vmOAuthFallbackSecret;
+@@ -316,31 +321,6 @@ function hashPin(pin: string, salt: string): string {
+   return crypto.scryptSync(pin, salt, 32).toString('base64url');
+ }
+ 
+-function checkPinRateLimit(key: string): boolean {
+-  const now = Date.now();
+-  const rec = pinAttempts.get(key);
+-  if (!rec) return true;
+-  if (now >= rec.resetAt) {
+-    pinAttempts.delete(key);
+-    return true;
+-  }
+-  return rec.count < MAX_FAILED_PIN_ATTEMPTS;
+-}
+-
+-function recordPinFailure(key: string): void {
+-  const now = Date.now();
+-  const existing = pinAttempts.get(key);
+-  if (!existing || now >= existing.resetAt) {
+-    if (pinAttempts.size >= MAX_LOCAL_USERS) {
+-      const first = pinAttempts.keys().next().value;
+-      if (first) pinAttempts.delete(first);
+-    }
+-    pinAttempts.set(key, { count: 1, resetAt: now + PIN_LOCKOUT_MS });
+-  } else {
+-    existing.count += 1;
+-  }
+-}
+-
+ function verifyAnyAuthToken(
+   token: string
+ ): Promise<{ uid: string; email: string; displayName: string } | null> {
+@@ -419,15 +399,61 @@ interface SignedAccountPayload extends Record<string, unknown> {
+   cat: string;
+ }
+ 
++// Token tài khoản chứa salt + hash PIN nên phải MÃ HÓA, không chỉ ký
++function accountKey(): Buffer {
++  return crypto.createHash('sha256').update(`vmu-enc:${getSigningSecret()}`).digest();
++}
++
++function openAccountToken(token: string): SignedAccountPayload | null {
++  if (!token.startsWith('vmu_e1.')) {
++    return verifyToken<SignedAccountPayload>(token, 'vmu'); // token cũ, được thay khi đăng nhập
++  }
++  try {
++    const [, iv, tag, data] = token.split('.').map((part) => Buffer.from(part, 'base64url'));
++    const decipher = crypto.createDecipheriv('aes-256-gcm', accountKey(), iv, { authTagLength: 16 });
++    decipher.setAuthTag(tag);
++    return JSON.parse(Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8'));
++  } catch {
++    return null;
++  }
++}
++
++/** Đếm lần thử TRƯỚC khi kiểm tra PIN (chặn cả các yêu cầu gửi song song). true = được thử. */
++async function takeLoginAttempt(key: string, limit: number, useSupabase: boolean): Promise<boolean> {
++  if (useSupabase) {
++    const count = await dbCountLoginAttempt(key, Math.round(PIN_LOCKOUT_MS / 1000));
++    if (count !== null) return count <= limit;
++    console.warn('[auth] Không đếm được lần thử trên Supabase, hãy chạy lại supabase/schema.sql');
++  }
++  const now = Date.now();
++  let rec = pinAttempts.get(key);
++  if (!rec || now >= rec.resetAt) {
++    if (pinAttempts.size >= MAX_LOCAL_USERS) {
++      const first = pinAttempts.keys().next().value;
++      if (first) pinAttempts.delete(first);
++    }
++    rec = { count: 0, resetAt: now + PIN_LOCKOUT_MS };
++    pinAttempts.set(key, rec);
++  }
++  rec.count += 1;
++  return rec.count <= limit;
++}
++
+ function signAccountToken(record: LocalUserRecord): string {
+-  return signToken('vmu', {
++  const iv = crypto.randomBytes(12);
++  const cipher = crypto.createCipheriv('aes-256-gcm', accountKey(), iv);
++  const payload: SignedAccountPayload = {
+     uid: record.uid,
+     uk: record.usernameKey,
+     name: record.displayName,
+     salt: record.salt,
+     hash: record.pinHash,
+     cat: record.createdAt,
+-  });
++  };
++  const data = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
++  return ['vmu_e1', iv, cipher.getAuthTag(), data]
++    .map((part) => (typeof part === 'string' ? part : part.toString('base64url')))
++    .join('.');
+ }
+ 
+ function makeLocalEmail(usernameKey: string): string {
+@@ -524,6 +550,11 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+     return;
+   }
+ 
++  if (mode === 'register' && pin.length < 6) {
++    sendJson(res, 400, { error: 'invalid_pin', message: 'Tài khoản mới cần mã PIN / mật khẩu từ 6 ký tự.' });
++    return;
++  }
++
+   const usernameKey = normalizeUsernameKey(rawName);
+   const ipKey = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local')
+     .split(',')[0]
+@@ -551,7 +582,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+     } else {
+       let alreadyExists = localUsers.has(usernameKey);
+       if (!alreadyExists && suppliedAccountToken.startsWith('vmu_')) {
+-        const existingVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
++        const existingVault = openAccountToken(suppliedAccountToken);
+         if (existingVault && existingVault.uk === usernameKey) {
+           alreadyExists = true;
+         }
+@@ -610,7 +641,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+       name: record.displayName,
+       exp: nowSec + LOCAL_SESSION_TTL_SEC,
+     });
+-    const accountToken = signAccountToken(record);
++    const accountToken = useSupabase ? undefined : signAccountToken(record);
+ 
+     sendJson(
+       res,
+@@ -633,7 +664,11 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+   }
+ 
+   // mode === 'login'
+-  if (!checkPinRateLimit(limitKey)) {
++  // 8 lần theo tên + IP, 32 lần theo tên (phòng đổi IP liên tục)
++  const allowed =
++    (await takeLoginAttempt(limitKey, MAX_FAILED_PIN_ATTEMPTS, useSupabase)) &&
++    (await takeLoginAttempt(usernameKey, MAX_FAILED_PIN_ATTEMPTS * 4, useSupabase));
++  if (!allowed) {
+     sendJson(res, 429, {
+       error: 'rate_limited',
+       message: 'Thử sai quá nhiều lần. Vui lòng chờ 10 phút rồi thử lại.',
+@@ -659,7 +694,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+   } else {
+     existing = localUsers.get(usernameKey);
+     if (!existing && suppliedAccountToken.startsWith('vmu_')) {
+-      const verifiedVault = verifyToken<SignedAccountPayload>(suppliedAccountToken, 'vmu');
++      const verifiedVault = openAccountToken(suppliedAccountToken);
+       if (
+         verifiedVault &&
+         verifiedVault.uk === usernameKey &&
+@@ -692,7 +727,6 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+   }
+ 
+   if (!existing) {
+-    recordPinFailure(limitKey);
+     sendJson(res, 404, {
+       error: 'user_not_found',
+       message: useSupabase
+@@ -704,7 +738,6 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+ 
+   const expectedHash = hashPin(pin, existing.salt);
+   if (!safeTimingEqual(expectedHash, existing.pinHash)) {
+-    recordPinFailure(limitKey);
+     sendJson(res, 401, {
+       error: 'wrong_pin',
+       message: 'Mã PIN không chính xác.',
+@@ -712,7 +745,10 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+     return;
+   }
+ 
+-  pinAttempts.delete(limitKey);
++  for (const key of [limitKey, usernameKey]) {
++    pinAttempts.delete(key);
++    if (useSupabase) await dbClearLoginAttempts(key);
++  }
+   const email = makeLocalEmail(existing.usernameKey);
+   const nowSec = Math.floor(Date.now() / 1000);
+   const sessionToken = signToken('vms', {
+@@ -721,7 +757,7 @@ export async function handleLocalAuth(req: IncomingMessage, res: ServerResponse)
+     name: existing.displayName,
+     exp: nowSec + LOCAL_SESSION_TTL_SEC,
+   });
+-  const accountToken = signAccountToken(existing);
++  const accountToken = useSupabase ? undefined : signAccountToken(existing);
+ 
+   sendJson(
+     res,
+diff --git a/server/supabaseStore.ts b/server/supabaseStore.ts
+index 53e0e16..2d9e9ec 100644
+--- a/server/supabaseStore.ts
++++ b/server/supabaseStore.ts
+@@ -319,3 +319,16 @@ export async function dbGetGardenSnapshot(
+     },
+   };
+ }
++
++/** Trả về null nếu chưa tạo hàm SQL hoặc không kết nối được (khi đó dùng bộ đếm trong bộ nhớ). */
++export async function dbCountLoginAttempt(key: string, windowSec: number): Promise<number | null> {
++  const res = await supabaseRequest<number>('rpc/count_login_attempt', {
++    method: 'POST',
++    body: { p_key: key, p_window_seconds: windowSec },
++  });
++  return res.ok && typeof res.data === 'number' ? res.data : null;
++}
++
++export async function dbClearLoginAttempts(key: string): Promise<void> {
++  await supabaseRequest<unknown>(`login_attempts?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE' });
++}
+diff --git a/src/App.tsx b/src/App.tsx
+index dd33dcf..c2269cf 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -76,6 +76,8 @@ import { auth, googleProvider, testFirestoreConnection } from './firebase';
+ import { getAchievementReward, getAchievementTarget } from './game/achievements';
+ import { playSound } from './game/audio';
+ import { loadCloudSave, saveCloudSave, syncUserProfile } from './game/cloudSync';
++import { decideSync, isPristine, markLocalChange, readMeta, switchOwner, writeMeta } from './game/syncPolicy';
++import { SyncConflictModal } from './components/SyncConflictModal';
+ import {
+   getBatchLevelUpCost,
+   getPlantLevel,
+@@ -208,6 +210,43 @@ function saveLocalAccountToken(username: string, accountToken: string): void {
+   }
+ }
+ 
++type SyncMode = 'auto' | 'forceUpload' | 'forceDownload';
++
++interface RemoteSave {
++  uid: string;
++  load(): Promise<{ saveData: Partial<GameState>; updatedAt: string } | null>;
++  save(state: GameState): Promise<string>;
++}
++
++const firestoreRemote = (uid: string): RemoteSave => ({
++  uid,
++  load: () => loadCloudSave(uid),
++  save: (state) => saveCloudSave(uid, state),
++});
++
++function supabaseRemote(uid: string, token: string): RemoteSave {
++  const call = async (init: RequestInit) => {
++    const resp = await fetch('/api/garden/save', {
++      credentials: 'same-origin',
++      ...init,
++      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
++    });
++    if (!resp.ok) throw new Error('sync_failed');
++    return resp.json();
++  };
++  return {
++    uid,
++    load: async () => (await call({ method: 'GET' })).save ?? null,
++    save: async (state) =>
++      (
++        await call({
++          method: 'POST',
++          body: JSON.stringify({ saveData: state, ownedCount: Object.keys(state.lv).length, coin: state.coin }),
++        })
++      ).updatedAt,
++  };
++}
++
+ export default function App() {
+   const initialBootRef = useRef<{ state: GameState; afkSummary?: AfkSummary } | null>(null);
+   if (!initialBootRef.current) {
+@@ -262,7 +301,16 @@ export default function App() {
+   const latestStateRef = useRef<GameState>(state);
+   latestStateRef.current = state;
+ 
++  const [conflict, setConflict] = useState<{
++    remote: RemoteSave;
++    cloud: GameState;
++    updatedAt: string;
++  } | null>(null);
++  const conflictRef = useRef(false);
++  const syncQueue = useRef<Promise<unknown>>(Promise.resolve());
++
+   const markDirty = useCallback(() => {
++    markLocalChange(window.localStorage);
+     setDirtyRev((r) => r + 1);
+   }, []);
+ 
+@@ -284,64 +332,94 @@ export default function App() {
+     testFirestoreConnection();
+   }, []);
+ 
+-  const syncLocalFromCloud = useCallback(
+-    async (token: string, mode: 'loadOrInit' | 'forceDownload' | 'forceUpload') => {
+-      try {
+-        if (mode === 'forceUpload') {
+-          const cur = latestStateRef.current;
+-          const resp = await fetch('/api/garden/save', {
+-            method: 'POST',
+-            credentials: 'same-origin',
+-            headers: {
+-              'Content-Type': 'application/json',
+-              Authorization: `Bearer ${token}`,
+-            },
+-            body: JSON.stringify({
+-              saveData: cur,
+-              ownedCount: Object.keys(cur.lv).length,
+-              coin: cur.coin,
+-            }),
+-          });
+-          if (!resp.ok) throw new Error('upload_failed');
+-          setSyncStatus(
+-            `Đã lưu lên Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+-          );
+-          return true;
+-        }
++  const replaceState = useCallback((next: GameState) => {
++    latestStateRef.current = next;
++    setState(next);
++    saveState(next);
++  }, []);
+ 
+-        const resp = await fetch('/api/garden/save', {
+-          method: 'GET',
+-          credentials: 'same-origin',
+-          headers: { Authorization: `Bearer ${token}` },
+-        });
+-        if (!resp.ok) throw new Error('download_failed');
+-        const data = (await resp.json()) as {
+-          save?: { saveData?: Record<string, unknown> } | null;
+-        };
+-        if (data.save?.saveData) {
+-          const { state: synced, afkSummary } = advanceTickWithReport(
+-            hydrateState(data.save.saveData)
+-          );
+-          setState(synced);
++  // Mọi lần đồng bộ chạy lần lượt, và chỉ ghi đè khi biết chắc không làm mất thao tác nào
++  const syncWith = useCallback(
++    (remote: RemoteSave, mode: SyncMode): Promise<boolean> => {
++      const run = async (): Promise<boolean> => {
++        if (mode === 'auto' && conflictRef.current) return false;
++        const store = window.localStorage;
++        const owner = switchOwner(store, remote.uid, latestStateRef.current, createInitialState);
++        if (owner.switched) replaceState(advanceTickWithReport(owner.state).state);
++
++        const before = readMeta(store);
++        const cloud = mode === 'forceUpload' ? null : await remote.load();
++        let action =
++          mode === 'forceUpload'
++            ? 'upload'
++            : mode === 'forceDownload'
++              ? cloud ? 'download' : 'noop'
++              : decideSync({
++                  meta: readMeta(store),
++                  cloudUpdatedAt: cloud?.updatedAt ?? null,
++                  pristine: isPristine(latestStateRef.current, before),
++                });
++        // Người chơi vừa thao tác trong lúc đang tải: không tự ghi đè
++        if (mode === 'auto' && action === 'download' && readMeta(store).rev !== before.rev) action = 'conflict';
++
++        if (action === 'upload') {
++          const { rev } = readMeta(store);
++          const updatedAt = await remote.save(latestStateRef.current);
++          writeMeta(store, { base: updatedAt, dirty: readMeta(store).rev !== rev });
++        } else if (action === 'download' && cloud) {
++          const { state: synced, afkSummary } = advanceTickWithReport(hydrateState(cloud.saveData));
++          replaceState(synced);
+           if (afkSummary) setAfkReport(afkSummary);
+-          setSyncStatus(
+-            `Đã tải từ Supabase lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+-          );
+-          return true;
++          writeMeta(store, { base: cloud.updatedAt, dirty: false });
++        } else if (action === 'conflict' && cloud) {
++          conflictRef.current = true;
++          setConflict({ remote, cloud: hydrateState(cloud.saveData), updatedAt: cloud.updatedAt });
++          setSyncStatus('Cần chọn bản lưu muốn giữ');
++          return false;
++        } else if (mode === 'forceDownload') {
++          setSyncStatus('Chưa có bản lưu trên đám mây');
++          return false;
+         }
+-        if (mode === 'loadOrInit') {
+-          return await syncLocalFromCloud(token, 'forceUpload');
+-        }
+-        setSyncStatus('Chưa có bản lưu trên Supabase');
+-        return false;
+-      } catch {
+-        setSyncStatus('Lỗi đồng bộ Supabase (đã lưu trên máy)');
++        setSyncStatus(
++          `Đã đồng bộ lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
++        );
++        return true;
++      };
++      const next = syncQueue.current.then(run).catch(() => {
++        setSyncStatus('Lỗi đồng bộ (đã lưu trên máy)');
+         return false;
+-      }
++      });
++      syncQueue.current = next;
++      return next;
+     },
+-    []
++    [replaceState]
+   );
+ 
++  const syncLocalFromCloud = useCallback(
++    (uid: string, token: string, mode: SyncMode) => syncWith(supabaseRemote(uid, token), mode),
++    [syncWith]
++  );
++
++  const resolveConflict = (useCloud: boolean) => {
++    if (!conflict) return;
++    const { remote, cloud, updatedAt } = conflict;
++    const loser = useCloud ? latestStateRef.current : cloud;
++    try {
++      window.localStorage.setItem('vuonmam4-conflict-backup', JSON.stringify(loser));
++    } catch {
++      // Không đủ chỗ sao lưu tạm
++    }
++    conflictRef.current = false;
++    setConflict(null);
++    if (useCloud) {
++      replaceState(advanceTickWithReport(cloud).state);
++      writeMeta(window.localStorage, { base: updatedAt, dirty: false });
++      setSyncStatus('Đang dùng bản trên đám mây');
++    } else {
++      void syncWith(remote, 'forceUpload');
++    }
++  };
++
+   // Restore local Username+PIN session from HttpOnly cookie across page reloads
+   useEffect(() => {
+     let cancelled = false;
+@@ -362,6 +440,8 @@ export default function App() {
+         ) => {
+           if (cancelled || !data) return;
+           const isCloud = data.storageMode === 'supabase';
++          // Có Supabase thì không cần giữ token tài khoản trên máy
++          if (isCloud) window.localStorage.removeItem(LOCAL_ACCOUNTS_KEY);
+           setLocalCloudEnabled(isCloud);
+           setLocalStorageIssue(data.storageStatus || '');
+           if (!data.user || !data.sessionToken) return;
+@@ -375,7 +455,7 @@ export default function App() {
+           });
+           if (isCloud) {
+             setSyncStatus('Đang đồng bộ từ Supabase...');
+-            void syncLocalFromCloud(token, 'loadOrInit');
++            void syncLocalFromCloud(data.user.uid, token, 'auto');
+           } else {
+             setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+           }
+@@ -483,25 +563,14 @@ export default function App() {
+       setSyncStatus('Đang kết nối dữ liệu...');
+       try {
+         await syncUserProfile(nextUser);
+-        const cloudRaw = await loadCloudSave(nextUser.uid);
+-        if (cloudRaw) {
+-          const { state: synced, afkSummary } = advanceTickWithReport(hydrateState(cloudRaw));
+-          setState(synced);
+-          if (afkSummary) setAfkReport(afkSummary);
+-          setSyncStatus('Đã tải dữ liệu từ đám mây');
+-          notify('Đã đồng bộ khu vườn từ tài khoản Google của bạn.');
+-        } else {
+-          await saveCloudSave(nextUser.uid, latestStateRef.current);
+-          setSyncStatus('Đã tạo bản lưu đám mây mới');
+-          notify('Đã liên kết tài khoản và lưu khu vườn hiện tại lên đám mây.');
+-        }
++        await syncWith(firestoreRemote(nextUser.uid), 'auto');
+       } catch {
+         setSyncStatus('Không thể đồng bộ lúc này');
+         notify('Không thể đồng bộ đám mây. Dữ liệu vẫn được lưu an toàn trên máy.');
+       }
+     });
+     return () => unsub();
+-  }, [notify]);
++  }, [notify, syncWith]);
+ 
+   // Debounced cloud auto-save strictly on user actions (not idle ticks)
+   useEffect(() => {
+@@ -509,22 +578,14 @@ export default function App() {
+     if (localIdentity && localCloudEnabled) {
+       const timer = window.setTimeout(async () => {
+         const token = await localIdentity.getAuthToken();
+-        await syncLocalFromCloud(token, 'forceUpload');
++        await syncLocalFromCloud(localIdentity.uid, token, 'auto');
+       }, 3000);
+       return () => window.clearTimeout(timer);
+     }
+     if (!authReady || !user) return;
+-    const timer = window.setTimeout(async () => {
+-      try {
+-        setSyncStatus('Đang lưu đám mây...');
+-        await saveCloudSave(user.uid, latestStateRef.current);
+-        setSyncStatus(`Đã lưu lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+-      } catch {
+-        setSyncStatus('Lỗi lưu đám mây (đã lưu trên máy)');
+-      }
+-    }, 3000);
++    const timer = window.setTimeout(() => void syncWith(firestoreRemote(user.uid), 'auto'), 3000);
+     return () => window.clearTimeout(timer);
+-  }, [authReady, user, localIdentity, localCloudEnabled, dirtyRev, syncLocalFromCloud]);
++  }, [authReady, user, localIdentity, localCloudEnabled, dirtyRev, syncLocalFromCloud, syncWith]);
+ 
+   // Real-time and fast simulation tick (paused while tab is hidden; catches up on return)
+   useEffect(() => {
+@@ -616,6 +677,7 @@ export default function App() {
+         notify(msg);
+         return;
+       }
++      if (data.storageMode === 'supabase') window.localStorage.removeItem(LOCAL_ACCOUNTS_KEY);
+       if (data.accountToken) {
+         saveLocalAccountToken(data.user.displayName, data.accountToken);
+       }
+@@ -632,9 +694,9 @@ export default function App() {
+       });
+       if (isCloud) {
+         setSyncStatus('Đang đồng bộ từ Supabase...');
+-        await syncLocalFromCloud(token, 'loadOrInit');
++        await syncLocalFromCloud(data.user.uid, token, 'auto');
+         sfx('match');
+-        notify(`Xin chào ${data.user.displayName}! Đã đồng bộ tài khoản & khu vườn từ Supabase.`);
++        notify(`Xin chào ${data.user.displayName}! Đã đăng nhập tài khoản đám mây.`);
+       } else {
+         setSyncStatus('Đã lưu bền trên trình duyệt (dùng VM1/JSON để chuyển máy)');
+         sfx('match');
+@@ -725,62 +787,25 @@ export default function App() {
+     }
+   };
+ 
+-  const handleUploadCloud = async () => {
+-    if (localIdentity && localCloudEnabled) {
+-      setAuthBusy(true);
+-      setSyncStatus('Đang lưu lên Supabase...');
+-      const token = await localIdentity.getAuthToken();
+-      const ok = await syncLocalFromCloud(token, 'forceUpload');
+-      notify(ok ? 'Đã sao lưu khu vườn lên Supabase.' : 'Không thể lưu lên Supabase lúc này.');
+-      setAuthBusy(false);
+-      return;
+-    }
+-    if (!user) return;
+-    setAuthBusy(true);
+-    setSyncStatus('Đang tải lên đám mây...');
+-    try {
+-      await saveCloudSave(user.uid, latestStateRef.current);
+-      setSyncStatus(`Đã tải lên lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+-      notify('Đã sao lưu khu vườn lên đám mây.');
+-    } catch {
+-      setSyncStatus('Tải lên thất bại');
+-      notify('Không thể sao lưu lên đám mây lúc này.');
+-    } finally {
+-      setAuthBusy(false);
+-    }
+-  };
+-
+-  const handleDownloadCloud = async () => {
+-    if (localIdentity && localCloudEnabled) {
+-      setAuthBusy(true);
+-      setSyncStatus('Đang tải từ Supabase...');
+-      const token = await localIdentity.getAuthToken();
+-      const ok = await syncLocalFromCloud(token, 'forceDownload');
+-      notify(ok ? 'Đã tải bản lưu khu vườn mới nhất từ Supabase.' : 'Chưa tìm thấy bản lưu nào trên Supabase.');
+-      setAuthBusy(false);
+-      return;
+-    }
+-    if (!user) return;
++  const runManualSync = async (mode: 'forceUpload' | 'forceDownload') => {
++    const local = localIdentity && localCloudEnabled;
++    if (!local && !user) return;
+     setAuthBusy(true);
+-    setSyncStatus('Đang tải từ đám mây...');
+-    try {
+-      const cloudRaw = await loadCloudSave(user.uid);
+-      if (!cloudRaw) {
+-        setSyncStatus('Chưa có bản lưu trên đám mây');
+-        notify('Chưa tìm thấy bản lưu nào trên đám mây.');
+-      } else {
+-        const { state: synced } = advanceTickWithReport(hydrateState(cloudRaw));
+-        setState(synced);
+-        setSyncStatus(`Đã khôi phục lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+-        notify('Đã tải bản lưu khu vườn mới nhất từ đám mây.');
+-      }
+-    } catch {
+-      setSyncStatus('Tải xuống thất bại');
+-      notify('Không thể tải dữ liệu từ đám mây lúc này.');
+-    } finally {
+-      setAuthBusy(false);
+-    }
++    const ok = local
++      ? await syncLocalFromCloud(localIdentity.uid, await localIdentity.getAuthToken(), mode)
++      : await syncWith(firestoreRemote(user!.uid), mode);
++    conflictRef.current = false;
++    setConflict(null);
++    const up = mode === 'forceUpload';
++    notify(
++      ok
++        ? up ? 'Đã sao lưu khu vườn lên đám mây.' : 'Đã tải bản lưu khu vườn mới nhất từ đám mây.'
++        : up ? 'Không thể sao lưu lên đám mây lúc này.' : 'Không tải được bản lưu từ đám mây.'
++    );
++    setAuthBusy(false);
+   };
++  const handleUploadCloud = () => runManualSync('forceUpload');
++  const handleDownloadCloud = () => runManualSync('forceDownload');
+ 
+   // --- Daily, Weekly & Achievement Actions ---
+   const handleClaimCheckin = () => {
+@@ -3087,6 +3112,15 @@ export default function App() {
+           />
+         </Suspense>
+       )}
++      {conflict && (
++        <SyncConflictModal
++          local={state}
++          cloud={conflict.cloud}
++          cloudUpdatedAt={conflict.updatedAt}
++          onKeepLocal={() => resolveConflict(false)}
++          onUseCloud={() => resolveConflict(true)}
++        />
++      )}
+     </div>
+   );
+ }
+diff --git a/src/components/AccountModal.tsx b/src/components/AccountModal.tsx
+index 790a0c6..ab17132 100644
+--- a/src/components/AccountModal.tsx
++++ b/src/components/AccountModal.tsx
+@@ -1,3 +1,4 @@
++import { getPlayDay } from '../game/engine';
+ import React, { useRef, useState } from 'react';
+ import {
+   Check,
+@@ -93,7 +94,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
+     const url = URL.createObjectURL(blob);
+     const a = document.createElement('a');
+     a.href = url;
+-    a.download = `vuon-mam-backup-ngay-${state.day + 1}.json`;
++    a.download = `vuon-mam-backup-ngay-${getPlayDay(state)}.json`;
+     a.click();
+     URL.revokeObjectURL(url);
+     setBackupMsg({ ok: true, text: 'Đã tải file sao lưu .json về máy.' });
+@@ -343,7 +344,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
+                     />
+                   </label>
+                   <label className="block">
+-                    <span className="text-xs font-semibold text-[var(--ink)]">Mã PIN / Mật khẩu (4–24 ký tự)</span>
++                    <span className="text-xs font-semibold text-[var(--ink)]">Mã PIN / Mật khẩu (4–24 ký tự, tạo mới từ 6)</span>
+                     <input
+                       type="password"
+                       value={pin}
+diff --git a/src/components/HomeView.tsx b/src/components/HomeView.tsx
+index 4686f20..d0be9f5 100644
+--- a/src/components/HomeView.tsx
++++ b/src/components/HomeView.tsx
+@@ -18,7 +18,7 @@ import {
+ } from 'lucide-react';
+ import { ACHIEVEMENTS, getAchievementTarget } from '../game/achievements';
+ import { PLANT_IDS, PLANTS, RESTORATION_ZONES, SHARDS_PER_CARD, TIERS, WEATHER_INFO } from '../game/data';
+-import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt } from '../game/engine';
++import { getFeaturedPlantId, getMutationEnvironment, getSkyMode, getWeatherAt, getPlayDay } from '../game/engine';
+ import type { GameState, ViewKey } from '../game/types';
+ import { PlantArt, SceneFrame } from './SceneFrame';
+ 
+@@ -211,7 +211,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
+           <div className="lg:col-span-5 flex flex-col justify-between gap-4 p-2 sm:p-3">
+             <div className="space-y-2.5">
+               <div className="flex items-center gap-2 text-xs text-[var(--mut)] font-medium">
+-                <span>Ngày {state.day + 1}</span>
++                <span>Ngày {getPlayDay(state)}</span>
+                 <span aria-hidden="true">·</span>
+                 <span>{Math.floor(((state.t % 24) + 24) % 24)}:00</span>
+                 <span aria-hidden="true">·</span>
+@@ -260,7 +260,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
+                 {canCheckin ? (
+                   <button
+                     onClick={onClaimCheckin}
+-                    className="btn-tactile flex-1 min-w-[140px] px-5 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm shadow-[0_4px_0_#b45309] hover:brightness-105 whitespace-nowrap cursor-pointer"
++                    className="btn-tactile flex-1 min-w-[200px] px-5 py-2.5 rounded-xl bg-amber-500 text-white font-semibold text-sm shadow-[0_4px_0_#b45309] hover:brightness-105 whitespace-nowrap cursor-pointer"
+                   >
+                     Điểm danh ngày {((state.stats?.totalCheckins || 0) % 30) + 1}/30
+                   </button>
+diff --git a/src/components/McpConnectPanel.tsx b/src/components/McpConnectPanel.tsx
+index e956325..d39dabb 100644
+--- a/src/components/McpConnectPanel.tsx
++++ b/src/components/McpConnectPanel.tsx
+@@ -10,7 +10,7 @@ import {
+   TIERS,
+   WEATHER_INFO,
+ } from '../game/data';
+-import { getSkyMode, getWeatherAt } from '../game/engine';
++import { getSkyMode, getWeatherAt, getPlayDay } from '../game/engine';
+ import type { AuthIdentity, GameState, ViewKey } from '../game/types';
+ 
+ interface McpConnectPanelProps {
+@@ -52,7 +52,7 @@ export function buildFullUiSnapshot(state: GameState, activeView: ViewKey) {
+     fastMode: state.fast,
+     navigation: UI_ROUTES,
+     environment: {
+-      day: state.day + 1,
++      day: getPlayDay(state),
+       hour: hourNow,
+       sky,
+       weatherKey: weather,
+diff --git a/src/components/SyncConflictModal.tsx b/src/components/SyncConflictModal.tsx
+new file mode 100644
+index 0000000..cfbb4e8
+--- /dev/null
++++ b/src/components/SyncConflictModal.tsx
+@@ -0,0 +1,32 @@
++import type { GameState } from '../game/types';
++
++interface Props {
++  local: GameState;
++  cloud: GameState;
++  cloudUpdatedAt: string;
++  onKeepLocal: () => void;
++  onUseCloud: () => void;
++}
++
++const summary = (s: GameState) =>
++  `${Object.keys(s.lv).length} loài cây · ${Math.round(s.coin)} xu · ${s.stats?.totalHarvest || 0} lần thu hoạch`;
++
++export function SyncConflictModal({ local, cloud, cloudUpdatedAt, onKeepLocal, onUseCloud }: Props) {
++  return (
++    <div role="alertdialog" aria-modal="true" aria-label="Chọn bản lưu" className="fixed inset-0 z-[100] grid place-items-center bg-black/60 p-4">
++      <div className="w-full max-w-md rounded-2xl bg-[var(--paper)] text-[var(--ink)] p-5 space-y-3">
++        <h2 className="text-xl font-bold">Hai bản lưu khác nhau</h2>
++        <p className="text-sm">Chọn bản bạn muốn giữ. Bản còn lại được sao lưu tạm trên máy này.</p>
++        <button onClick={onKeepLocal} className="w-full text-left rounded-xl border border-[var(--line)] p-3 cursor-pointer">
++          <strong>Giữ bản trên máy này</strong>
++          <span className="block text-sm">{summary(local)}</span>
++        </button>
++        <button onClick={onUseCloud} className="w-full text-left rounded-xl border border-[var(--line)] p-3 cursor-pointer">
++          <strong>Dùng bản trên đám mây</strong>
++          <span className="block text-sm">{summary(cloud)}</span>
++          <span className="block text-xs opacity-70">Lưu lúc {new Date(cloudUpdatedAt).toLocaleString('vi-VN')}</span>
++        </button>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/game/cloudSync.ts b/src/game/cloudSync.ts
+index cd9fbec..61d6feb 100644
+--- a/src/game/cloudSync.ts
++++ b/src/game/cloudSync.ts
+@@ -7,6 +7,7 @@ import {
+ import type { User } from 'firebase/auth';
+ import { db, handleFirestoreError, OperationType } from '../firebase';
+ import type { GameState } from './types';
++import { buildCompactSave } from './compactSave';
+ 
+ export interface CloudSavePayload {
+   ownerId: string;
+@@ -57,7 +58,9 @@ export async function syncUserProfile(user: User): Promise<void> {
+ }
+ 
+ /** Load user's saved garden from Firestore */
+-export async function loadCloudSave(uid: string): Promise<Partial<GameState> | null> {
++export async function loadCloudSave(
++  uid: string
++): Promise<{ saveData: Partial<GameState>; updatedAt: string } | null> {
+   const path = `users/${uid}/saves/main`;
+   const ref = doc(db, 'users', uid, 'saves', 'main');
+   try {
+@@ -65,7 +68,11 @@ export async function loadCloudSave(uid: string): Promise<Partial<GameState> | n
+     if (!snap.exists()) return null;
+     const data = snap.data() as CloudSavePayload;
+     if (data && data.saveData && typeof data.saveData === 'object') {
+-      return data.saveData as Partial<GameState>;
++      const at = data.updatedAt as { toDate?: () => Date } | undefined;
++      return {
++        saveData: data.saveData as Partial<GameState>,
++        updatedAt: (at?.toDate?.() ?? new Date(0)).toISOString(),
++      };
+     }
+     return null;
+   } catch (err) {
+@@ -73,80 +80,8 @@ export async function loadCloudSave(uid: string): Promise<Partial<GameState> | n
+   }
+ }
+ 
+-/** Strip transient/large history fields so Firestore document stays compact */
+-function buildCompactSave(state: GameState): Record<string, unknown> {
+-  return {
+-    version: state.version,
+-    t: state.t,
+-    last: state.last,
+-    fast: state.fast,
+-    water: state.water,
+-    coin: state.coin,
+-    tk: state.tk,
+-    essence: state.essence,
+-    universal: state.universal,
+-    boost: state.boost,
+-    m: state.m,
+-    bags: state.bags.slice(0, 20),
+-    plots: state.plots,
+-    done: state.done,
+-    weekly: state.weekly,
+-    week: state.week,
+-    stats: state.stats,
+-    achClaimed: state.achClaimed,
+-    books: state.books,
+-    helpers: state.helpers,
+-    autoWaterActive: state.autoWaterActive,
+-    afk: state.afk,
+-    day: state.day,
+-    streak: state.streak,
+-    lastCheckinDay: state.lastCheckinDay,
+-    got: state.got,
+-    lv: state.lv,
+-    dup: state.dup,
+-    inv: state.inv,
+-    pityRare: state.pityRare,
+-    pityEpic: state.pityEpic,
+-    pityLeg: state.pityLeg,
+-    totalPulls: state.totalPulls,
+-    pullHistory: state.pullHistory.slice(0, 15),
+-    orders: state.orders,
+-    ordersDay: state.ordersDay,
+-    discoveredRecipes: state.discoveredRecipes,
+-    breedHistory: state.breedHistory.slice(0, 10),
+-    puzzleStreak: state.puzzleStreak,
+-    sound: state.sound,
+-    theme: state.theme,
+-    mutationItems: state.mutationItems,
+-    specimens: (state.specimens || []).slice(0, 30),
+-    geneExtracts: (state.geneExtracts || []).slice(0, 24),
+-    seedListings: (state.seedListings || []).slice(0, 12),
+-    legacyPlants: (state.legacyPlants || []).slice(0, 12),
+-    restorationDone: state.restorationDone || [],
+-    shards: state.shards || {},
+-    breakthrough: state.breakthrough || {},
+-    evolution: state.evolution || {},
+-    specialTraits: state.specialTraits || {},
+-    specialMats: state.specialMats,
+-    fertilizers: state.fertilizers,
+-    plantLv: state.plantLv || {},
+-    battleDeck: (state.battleDeck || []).slice(0, 3),
+-    skillMats: state.skillMats,
+-    skillLv: state.skillLv || {},
+-    exhibition: {
+-      day: state.exhibition.day,
+-      themeId: state.exhibition.themeId,
+-      enteredToday: state.exhibition.enteredToday,
+-      lastEntries: [],
+-      lastRank: state.exhibition.lastRank,
+-      trophies: state.exhibition.trophies,
+-      auction: null,
+-    },
+-  };
+-}
+-
+ /** Save player's garden state to Firestore */
+-export async function saveCloudSave(uid: string, state: GameState): Promise<void> {
++export async function saveCloudSave(uid: string, state: GameState): Promise<string> {
+   const path = `users/${uid}/saves/main`;
+   const ref = doc(db, 'users', uid, 'saves', 'main');
+   const compact = buildCompactSave(state);
+@@ -163,4 +98,5 @@ export async function saveCloudSave(uid: string, state: GameState): Promise<void
+   } catch (err) {
+     handleFirestoreError(err, OperationType.WRITE, path);
+   }
++  return (await loadCloudSave(uid))?.updatedAt ?? new Date().toISOString();
+ }
+diff --git a/src/game/compactSave.ts b/src/game/compactSave.ts
+new file mode 100644
+index 0000000..8cb2fbe
+--- /dev/null
++++ b/src/game/compactSave.ts
+@@ -0,0 +1,77 @@
++import type { GameState } from './types';
++
++/** Strip transient/large history fields so Firestore document stays compact */
++export function buildCompactSave(state: GameState): Record<string, unknown> {
++  const compact = {
++    version: state.version,
++    t: state.t,
++    last: state.last,
++    fast: state.fast,
++    water: state.water,
++    coin: state.coin,
++    tk: state.tk,
++    essence: state.essence,
++    universal: state.universal,
++    boost: state.boost,
++    m: state.m,
++    bags: state.bags.slice(0, 20),
++    plots: state.plots,
++    done: state.done,
++    weekly: state.weekly,
++    week: state.week,
++    stats: state.stats,
++    achClaimed: state.achClaimed,
++    books: state.books,
++    helpers: state.helpers,
++    autoWaterActive: state.autoWaterActive,
++    afk: state.afk,
++    day: state.day,
++    streak: state.streak,
++    lastCheckinDay: state.lastCheckinDay,
++    got: state.got,
++    lv: state.lv,
++    dup: state.dup,
++    inv: state.inv,
++    pityRare: state.pityRare,
++    pityEpic: state.pityEpic,
++    pityLeg: state.pityLeg,
++    totalPulls: state.totalPulls,
++    pullHistory: state.pullHistory.slice(0, 15),
++    orders: state.orders,
++    ordersDay: state.ordersDay,
++    discoveredRecipes: state.discoveredRecipes,
++    breedHistory: state.breedHistory.slice(0, 10),
++    puzzleStreak: state.puzzleStreak,
++    sound: state.sound,
++    theme: state.theme,
++    mutationItems: state.mutationItems,
++    specimens: (state.specimens || []).slice(0, 30),
++    geneExtracts: (state.geneExtracts || []).slice(0, 24),
++    seedListings: (state.seedListings || []).slice(0, 12),
++    legacyPlants: (state.legacyPlants || []).slice(0, 12),
++    restorationDone: state.restorationDone || [],
++    shards: state.shards || {},
++    breakthrough: state.breakthrough || {},
++    evolution: state.evolution || {},
++    specialTraits: state.specialTraits || {},
++    specialMats: state.specialMats,
++    fertilizers: state.fertilizers,
++    plantLv: state.plantLv || {},
++    battleDeck: (state.battleDeck || []).slice(0, 3),
++    skillMats: state.skillMats,
++    skillLv: state.skillLv || {},
++    exhibition: {
++      day: state.exhibition.day,
++      themeId: state.exhibition.themeId,
++      enteredToday: state.exhibition.enteredToday,
++      lastEntries: [],
++      lastRank: state.exhibition.lastRank,
++      trophies: state.exhibition.trophies,
++      auction: null,
++    },
++    npcSeedOffers: state.npcSeedOffers,
++    seedShopDay: state.seedShopDay,
++  };
++  // Firestore từ chối giá trị undefined (vd. exhibition.lastRank khi chưa dự thi)
++  return JSON.parse(JSON.stringify(compact)) as Record<string, unknown>;
++}
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 3977a61..aec4b2e 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -192,6 +192,11 @@ export function generateDailyOrders(day: number, ownedIds: string[]): MarketOrde
+   return orders;
+ }
+ 
++/** Số thứ tự ngày chơi, bắt đầu từ 1. */
++export function getPlayDay(state: GameState): number {
++  return Math.max(1, state.day - (state.stats?.firstDay ?? state.day) + 1);
++}
++
+ export function createEmptyStats(): LifetimeStats {
+   return {
+     totalHarvest: 0,
+@@ -567,7 +572,7 @@ export function createInitialState(): GameState {
+     done: {},
+     weekly: { claimed: {} },
+     week,
+-    stats: createEmptyStats(),
++    stats: { ...createEmptyStats(), firstDay: day },
+     achClaimed: {},
+     books: {
+       water_weather: false,
+@@ -681,6 +686,8 @@ export function hydrateState(raw: Partial<GameState>): GameState {
+     stats: {
+       ...createEmptyStats(),
+       ...(raw.stats || {}),
++      // Ngày đầu chơi; người chơi cũ chưa có thì tính từ hôm nay
++      firstDay: raw.stats?.firstDay ?? raw.day ?? fallback.day,
+       battleCleared: Array.isArray(raw.stats?.battleCleared)
+         ? Array.from(new Set(raw.stats.battleCleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= 200))).sort((a, b) => a - b)
+         : [],
+diff --git a/src/game/syncPolicy.ts b/src/game/syncPolicy.ts
+new file mode 100644
+index 0000000..4393ae5
+--- /dev/null
++++ b/src/game/syncPolicy.ts
+@@ -0,0 +1,78 @@
++import type { GameState } from './types';
++
++/** Thông tin đồng bộ, lưu riêng với bản lưu game. */
++export interface SyncMeta {
++  owner: string | null; // uid của tài khoản đang sở hữu vườn trên máy (null = khách)
++  dirty: boolean; // có thao tác chưa đẩy lên cloud
++  rev: number; // tăng sau mỗi thao tác, để biết có thao tác mới trong lúc đang đồng bộ
++  base: string | null; // updatedAt của bản cloud mà máy đã đồng bộ lần cuối
++}
++export type SyncAction = 'upload' | 'download' | 'conflict' | 'noop';
++type Store = Pick<Storage, 'getItem' | 'setItem'>;
++
++const META_KEY = 'vuonmam4-sync';
++const stashKey = (uid: string) => `vuonmam4-acc:${uid}`;
++const emptyMeta = (owner: string | null = null): SyncMeta => ({ owner, dirty: false, rev: 0, base: null });
++
++export function readMeta(store: Store): SyncMeta {
++  try {
++    return { ...emptyMeta(), ...JSON.parse(store.getItem(META_KEY) || '{}') };
++  } catch {
++    return emptyMeta();
++  }
++}
++
++export function writeMeta(store: Store, patch: Partial<SyncMeta>): void {
++  try {
++    store.setItem(META_KEY, JSON.stringify({ ...readMeta(store), ...patch }));
++  } catch {
++    // Hết dung lượng lưu trữ: bỏ qua
++  }
++}
++
++export function markLocalChange(store: Store): void {
++  writeMeta(store, { dirty: true, rev: readMeta(store).rev + 1 });
++}
++
++export function isPristine(state: GameState, meta: SyncMeta): boolean {
++  return !meta.dirty && !meta.base && !state.totalPulls && !state.stats?.totalHarvest && state.coin === 80;
++}
++
++export function decideSync(input: {
++  meta: SyncMeta;
++  cloudUpdatedAt: string | null;
++  pristine: boolean;
++}): SyncAction {
++  const { meta, cloudUpdatedAt, pristine } = input;
++  if (!cloudUpdatedAt) return 'upload';
++  if (!meta.base) return pristine ? 'download' : 'conflict';
++  if (Date.parse(meta.base) === Date.parse(cloudUpdatedAt)) return meta.dirty ? 'upload' : 'noop';
++  return meta.dirty ? 'conflict' : 'download';
++}
++
++/**
++ * Khi đăng nhập tài khoản khác chủ vườn hiện tại: cất vườn cũ riêng,
++ * lấy lại vườn đã cất của tài khoản mới (hoặc tạo vườn mới).
++ */
++export function switchOwner(
++  store: Store,
++  uid: string,
++  current: GameState,
++  fresh: () => GameState
++): { state: GameState; switched: boolean } {
++  const meta = readMeta(store);
++  if (!meta.owner || meta.owner === uid) {
++    writeMeta(store, { owner: uid });
++    return { state: current, switched: false };
++  }
++  // Nếu không cất được vườn cũ (hết dung lượng) thì lỗi ném ra, không ghi đè gì
++  store.setItem(stashKey(meta.owner), JSON.stringify({ state: current, meta }));
++  let saved: { state: GameState; meta: SyncMeta } | null = null;
++  try {
++    saved = JSON.parse(store.getItem(stashKey(uid)) || 'null');
++  } catch {
++    saved = null;
++  }
++  writeMeta(store, saved ? saved.meta : emptyMeta(uid));
++  return { state: saved ? saved.state : fresh(), switched: true };
++}
+diff --git a/src/game/types.ts b/src/game/types.ts
+index 65397f9..100762c 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -260,6 +260,7 @@ export interface WeeklyState {
+ }
+ 
+ export interface LifetimeStats {
++  firstDay?: number;
+   totalHarvest: number;
+   totalWater: number;
+   totalCoinEarned: number;
+diff --git a/supabase/schema.sql b/supabase/schema.sql
+index eb1c92d..4f5ec4e 100644
+--- a/supabase/schema.sql
++++ b/supabase/schema.sql
+@@ -51,3 +51,26 @@ grant usage on schema public to service_role;
+ grant select, insert, update, delete on table public.local_users to service_role;
+ grant select, insert, update, delete on table public.garden_saves to service_role;
+ grant select, insert, update, delete on table public.garden_snapshots to service_role;
++
++-- Đếm số lần thử PIN dùng chung cho mọi instance máy chủ
++create table if not exists public.login_attempts (
++  key text primary key,
++  count integer not null default 0,
++  reset_at timestamptz not null
++);
++alter table public.login_attempts enable row level security;
++revoke all on table public.login_attempts from anon, authenticated;
++grant select, insert, update, delete on table public.login_attempts to service_role;
++
++-- Cộng một lần thử (nguyên tử) và trả về tổng số lần trong cửa sổ hiện tại
++create or replace function public.count_login_attempt(p_key text, p_window_seconds integer)
++returns integer language sql as $$
++  insert into public.login_attempts as a (key, count, reset_at)
++  values (p_key, 1, now() + make_interval(secs => p_window_seconds))
++  on conflict (key) do update set
++    count = case when a.reset_at <= now() then 1 else a.count + 1 end,
++    reset_at = case when a.reset_at <= now() then excluded.reset_at else a.reset_at end
++  returning count;
++$$;
++revoke all on function public.count_login_attempt(text, integer) from public, anon, authenticated;
++grant execute on function public.count_login_attempt(text, integer) to service_role;
+diff --git a/tests/auth.test.ts b/tests/auth.test.ts
+new file mode 100644
+index 0000000..d41a536
+--- /dev/null
++++ b/tests/auth.test.ts
+@@ -0,0 +1,38 @@
++import assert from 'node:assert/strict';
++import { Readable } from 'node:stream';
++import test from 'node:test';
++
++process.env.MCP_OAUTH_SECRET = 'test-secret-0123456789-0123456789';
++delete process.env.SUPABASE_URL;
++const { handleLocalAuth } = await import('../server/mcpOAuth');
++
++async function call(body: Record<string, unknown>) {
++  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
++    method: 'POST', url: '/api/auth/local', headers: {}, socket: { remoteAddress: '1.1.1.1' },
++  });
++  let status = 0;
++  let data: any = {};
++  const res = {
++    setHeader() {},
++    writeHead(code: number) { status = code; return this; },
++    end(text: string) { data = JSON.parse(text); },
++  };
++  await handleLocalAuth(req as never, res as never);
++  return { status, data };
++}
++
++test('PIN tạo mới phải từ 6 ký tự', async () => {
++  assert.equal((await call({ mode: 'register', username: 'Lan', pin: '1234' })).status, 400);
++});
++test('token tài khoản không đọc được salt hay hash', async () => {
++  const { data } = await call({ mode: 'register', username: 'Minh', pin: '482913' });
++  const plain = data.accountToken.split(/[._]/).map((p: string) => Buffer.from(p, 'base64url').toString()).join('');
++  assert.ok(data.accountToken.startsWith('vmu_e1.'));
++  assert.doesNotMatch(plain, /salt|hash|Minh/);
++  assert.equal((await call({ mode: 'login', username: 'Minh', pin: '482913' })).status, 200);
++});
++test('thử sai quá 8 lần thì bị khóa', async () => {
++  await call({ mode: 'register', username: 'Hoa', pin: '111222' });
++  for (let i = 0; i < 8; i++) assert.equal((await call({ mode: 'login', username: 'Hoa', pin: '000000' })).status, 401);
++  assert.equal((await call({ mode: 'login', username: 'Hoa', pin: '111222' })).status, 429);
++});
+diff --git a/tests/sync.test.ts b/tests/sync.test.ts
+new file mode 100644
+index 0000000..08f6701
+--- /dev/null
++++ b/tests/sync.test.ts
+@@ -0,0 +1,53 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { buildCompactSave } from '../src/game/compactSave';
++import { createInitialState, getPlayDay, hydrateState } from '../src/game/engine';
++import { decideSync, isPristine, markLocalChange, readMeta, switchOwner, writeMeta } from '../src/game/syncPolicy';
++
++const memory = () => {
++  const m = new Map<string, string>();
++  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
++};
++const T1 = '2027-01-01T00:00:00.000Z';
++const T2 = '2027-01-02T00:00:00.000Z';
++const meta = (dirty: boolean, base: string | null) => ({ owner: 'a', dirty, rev: 0, base });
++
++test('thao tác chưa đẩy lên không bị bản cloud cũ ghi đè', () => {
++  assert.equal(decideSync({ meta: meta(true, T1), cloudUpdatedAt: T1, pristine: false }), 'upload');
++});
++test('hai máy cùng thay đổi thì hỏi người chơi', () => {
++  assert.equal(decideSync({ meta: meta(true, T1), cloudUpdatedAt: T2, pristine: false }), 'conflict');
++});
++test('máy không đổi thì nhận bản cloud mới, cùng bản thì không làm gì', () => {
++  assert.equal(decideSync({ meta: meta(false, T1), cloudUpdatedAt: T2, pristine: false }), 'download');
++  assert.equal(decideSync({ meta: meta(false, T1), cloudUpdatedAt: '2027-01-01T00:00:00+00:00', pristine: false }), 'noop');
++});
++test('máy chưa từng đồng bộ: vườn mới thì tải, có tiến trình thì hỏi', () => {
++  const s = createInitialState();
++  assert.equal(isPristine(s, meta(false, null)), true);
++  assert.equal(isPristine({ ...s, coin: 500 }, meta(false, null)), false);
++  assert.equal(decideSync({ meta: meta(false, null), cloudUpdatedAt: T1, pristine: false }), 'conflict');
++});
++test('đổi tài khoản không mang vườn người trước sang, và lấy lại được', () => {
++  const store = memory();
++  writeMeta(store, { owner: 'a', base: T1 });
++  markLocalChange(store);
++  const rich = { ...createInitialState(), coin: 999 };
++  const b = switchOwner(store, 'b', rich, createInitialState);
++  assert.equal(b.state.coin, 80);
++  const a = switchOwner(store, 'a', b.state, createInitialState);
++  assert.equal(a.state.coin, 999);
++  assert.equal(readMeta(store).dirty, true);
++});
++test('bản lưu Google: không có undefined, không quá 60 khóa, đủ chợ hạt giống', () => {
++  const s = createInitialState();
++  s.exhibition.lastRank = undefined;
++  const save = buildCompactSave(s);
++  assert.ok(Object.keys(save).length <= 60);
++  assert.ok('npcSeedOffers' in save && 'seedShopDay' in save);
++  assert.ok(!('lastRank' in (save.exhibition as object)));
++});
++test('ngày chơi bắt đầu từ 1', () => {
++  assert.equal(getPlayDay(createInitialState()), 1);
++  assert.equal(getPlayDay(hydrateState({ plots: [], day: 20821 })), 1);
++});

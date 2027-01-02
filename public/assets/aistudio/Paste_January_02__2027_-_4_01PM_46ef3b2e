@@ -1,0 +1,1198 @@
+# P4 – BOTANICAL RESEARCH & ADVANCED PLANT SCIENCE
+## Interactive Botanical Research Center
+### Dự án: Vườn Mầm (Garden Game)
+
+---
+
+# 1. PROJECT OBJECTIVE
+
+Phát triển Trung tâm nghiên cứu thực vật (Botanical Research Center), tích hợp trực tiếp vào kiến trúc hiện tại của Vườn Mầm.
+
+Mục tiêu là xây dựng một hệ thống nghiên cứu sinh học thực vật tương tác, kết hợp:
+
+1. Giải phẫu thực vật (Plant Anatomy).
+2. Sinh học tế bào thực vật (Plant Cell Biology).
+3. Sinh lý học thực vật (Plant Physiology).
+4. Sinh trưởng và phát triển (Plant Growth & Development).
+5. Sinh sản thực vật (Plant Reproduction).
+6. Thích nghi sinh thái (Plant Adaptation).
+7. Nghiên cứu và mô phỏng khoa học (Scientific Research & Simulation).
+
+Người chơi có thể quan sát cấu trúc thực vật ở nhiều cấp độ:
+
+Molecular Concepts → Cell → Tissue → Organ → Whole Plant → Ecosystem.
+
+Các hoạt động nghiên cứu phải có tính tương tác, trực quan và có kết quả dựa trên dữ liệu thực tế trong game.
+
+## Kiến trúc tích hợp
+
+P4 phải sử dụng dữ liệu của:
+
+- P1: EcoSystem Engine.
+- P2: Living Ecosystem Engine.
+- P3: World Expansion Engine.
+- Plant Collection: 300 loài cây.
+- Plant Book: hồ sơ thực vật.
+- Gene System: 8 đặc tính di truyền.
+- Breeding System: 30 công thức lai giống.
+- Garden System: quá trình sinh trưởng và thu hoạch.
+
+Không tạo lại các hệ thống đã tồn tại.
+
+Không xây dựng thêm một hệ thống di truyền hoặc lai giống thay thế Gene System.
+
+P4 phải đóng vai trò lớp nghiên cứu khoa học và mô phỏng giáo dục, không thay thế gameplay trồng cây hiện tại.
+
+---
+
+# 2. MODULE A – BOTANICAL RESEARCH CENTER
+
+## 2.1. Research Hub
+
+Xây dựng trung tâm nghiên cứu thực vật với các khu vực chức năng:
+
+### Plant Anatomy Laboratory
+Nghiên cứu cấu tạo hình thái và giải phẫu thực vật.
+
+### Cell Biology Laboratory
+Nghiên cứu tế bào, bào quan và các loại mô thực vật.
+
+### Plant Physiology Laboratory
+Nghiên cứu quang hợp, hô hấp, thoát hơi nước và hấp thụ dinh dưỡng.
+
+### Growth & Development Laboratory
+Nghiên cứu sinh trưởng, hormone thực vật và các giai đoạn phát triển.
+
+### Ecological Research Laboratory
+Nghiên cứu sự thích nghi với môi trường và các tương tác sinh thái.
+
+### Research Archive
+Lưu trữ kết quả nghiên cứu, hồ sơ mẫu vật và kiến thức đã mở khóa.
+
+Các khu vực này có thể là các tab hoặc panel bên trong Research Center. Không cần tạo nhiều màn hình điều hướng độc lập.
+
+## 2.2. Research Progression
+
+Mỗi người chơi có tiến trình nghiên cứu riêng.
+
+Các thông số:
+
+- Research Level.
+- Research Experience.
+- Completed Projects.
+- Discovered Concepts.
+- Studied Plant Species.
+- Research Achievements.
+
+Research Experience được tích lũy khi hoàn thành nhiệm vụ và mô phỏng khoa học.
+
+Đây là điểm tiến trình, không phải một loại tiền tệ mới.
+
+## 2.3. Research Branches
+
+Có 5 nhánh nghiên cứu:
+
+| Branch | Nội dung |
+|---|---|
+| Anatomy | Cấu tạo thực vật |
+| Cell Biology | Tế bào và mô |
+| Physiology | Hoạt động sinh lý |
+| Development | Sinh trưởng và sinh sản |
+| Ecology | Thích nghi và môi trường |
+
+Mỗi nhánh có các cấp độ kiến thức.
+
+Mở khóa kiến thức mới phải dựa trên tiến trình và nhiệm vụ nghiên cứu, không phụ thuộc hoàn toàn vào tài nguyên hoặc gacha.
+
+---
+
+# 3. MODULE B – PLANT ANATOMY & CELL BIOLOGY
+
+Đây là hệ thống quan sát cấu tạo thực vật ở cấp độ vi mô và vĩ mô.
+
+## 3.1. Whole Plant Explorer
+
+Xây dựng mô hình thực vật tương tác.
+
+Người chơi có thể:
+
+- Xoay mô hình 3D.
+- Phóng to và thu nhỏ.
+- Chọn từng bộ phận.
+- Ẩn hoặc hiện các cấu trúc.
+- Xem chú thích.
+- Quan sát mặt cắt.
+- Chuyển đổi cấp độ quan sát.
+
+Các bộ phận chính:
+
+1. Root System.
+2. Stem System.
+3. Leaf System.
+4. Flower.
+5. Fruit.
+6. Seed.
+
+Không ép mọi loài thực vật có cấu trúc sinh sản giống nhau.
+
+Đối với cây không có hoa, phải sử dụng cấu trúc sinh sản thích hợp với nhóm thực vật.
+
+## 3.2. Plant Tissue Explorer
+
+Xây dựng hệ thống khám phá các loại mô thực vật.
+
+### Meristematic Tissue
+Mô phân sinh:
+- Mô phân sinh đỉnh.
+- Mô phân sinh bên.
+- Mô phân sinh lóng.
+
+### Dermal Tissue
+Mô bảo vệ:
+- Biểu bì.
+- Cuticle.
+- Khí khổng.
+- Lông hút và các cấu trúc chuyên hóa phù hợp.
+
+### Ground Tissue
+Mô cơ bản:
+- Parenchyma.
+- Collenchyma.
+- Sclerenchyma.
+
+### Vascular Tissue
+Mô dẫn:
+- Xylem.
+- Phloem.
+
+Khi chọn một loại mô, hiển thị:
+
+- Tên tiếng Việt.
+- Tên khoa học.
+- Vị trí.
+- Cấu tạo cơ bản.
+- Chức năng.
+- Mô phỏng tương tác.
+- Ví dụ trong các loài thực vật hiện có.
+
+## 3.3. Plant Cell Explorer
+
+Xây dựng mô hình tế bào thực vật 3D.
+
+Các thành phần:
+
+- Cell Wall.
+- Cell Membrane.
+- Cytoplasm.
+- Nucleus.
+- Chloroplast.
+- Mitochondria.
+- Central Vacuole.
+- Endoplasmic Reticulum.
+- Golgi Apparatus.
+- Ribosome.
+
+Chức năng:
+
+- Chọn từng bào quan.
+- Hiển thị cấu trúc.
+- Quan sát vị trí.
+- Phóng to cấu trúc.
+- Hiển thị chức năng.
+- Xem mối liên hệ giữa các bào quan.
+
+Bổ sung các chế độ quan sát:
+
+### Normal Cell View
+Quan sát toàn bộ tế bào.
+
+### Chloroplast View
+Phóng đại lục lạp và các cấu trúc liên quan đến quang hợp.
+
+### Cell Membrane View
+Quan sát màng sinh chất và sự vận chuyển chất qua màng.
+
+### Vacuole View
+Quan sát không bào và vai trò điều hòa nước, áp suất trương.
+
+Các hình ảnh phải có tỷ lệ và cấu trúc khoa học hợp lý. Không sử dụng mô hình trang trí không đúng chức năng sinh học.
+
+## 3.4. Microscopic Observation
+
+Xây dựng chế độ quan sát tiêu bản ảo.
+
+Cho phép lựa chọn:
+
+- Tiêu bản biểu bì lá.
+- Mặt cắt ngang thân.
+- Mặt cắt rễ.
+- Mô mạch dẫn.
+- Cấu trúc lục lạp.
+- Cấu trúc tế bào.
+
+Người chơi có thể chuyển đổi các mức phóng đại.
+
+Không yêu cầu tạo mô hình 3D cho mọi tiêu bản ngay từ đầu. Có thể sử dụng hình ảnh khoa học có chú thích, mô hình 2.5D và 3D tùy mức độ phức tạp.
+
+---
+
+# 4. MODULE C – PLANT PHYSIOLOGY SIMULATION
+
+Đây là module mô phỏng các hoạt động sinh lý của thực vật.
+
+Không chỉ hiển thị lý thuyết. Người chơi cần thay đổi điều kiện môi trường và quan sát kết quả.
+
+## 4.1. Photosynthesis Simulator
+
+Mô phỏng quá trình quang hợp.
+
+Phương trình tổng quát:
+
+6CO₂ + 6H₂O + Light Energy
+→ C₆H₁₂O₆ + 6O₂
+
+Các yếu tố điều khiển:
+
+- Light Intensity.
+- CO₂ Concentration.
+- Temperature.
+- Water Availability.
+- Chlorophyll Condition.
+- Nutrient Availability.
+
+Cho phép người chơi điều chỉnh từng thông số để quan sát:
+
+- Photosynthesis Rate.
+- Relative Growth.
+- Carbon Assimilation.
+- Oxygen Production.
+
+Yêu cầu mô phỏng:
+
+- Cường độ ánh sáng tăng làm tốc độ quang hợp tăng trong giới hạn thích hợp.
+- CO₂ có thể trở thành yếu tố giới hạn.
+- Nhiệt độ ảnh hưởng đến hoạt động enzyme.
+- Thiếu nước có thể làm giảm quang hợp thông qua các phản ứng sinh lý.
+- Thiếu dinh dưỡng ảnh hưởng đến khả năng duy trì hoạt động quang hợp.
+
+Sử dụng các đường đáp ứng có giới hạn và các yếu tố giới hạn.
+
+Không dùng quy tắc tuyến tính vô hạn.
+
+## 4.2. Transpiration Simulator
+
+Mô phỏng quá trình thoát hơi nước.
+
+Các yếu tố:
+
+- Air Temperature.
+- Air Humidity.
+- Wind Speed.
+- Light Intensity.
+- Stomatal Conductance.
+- Soil Moisture.
+
+Cho phép quan sát:
+
+- Hướng di chuyển của nước.
+- Sự thoát hơi qua khí khổng.
+- Ảnh hưởng của độ ẩm không khí.
+- Sự thay đổi trạng thái cân bằng nước.
+
+Bổ sung mô hình trực quan khí khổng ở các trạng thái đóng và mở.
+
+Không đồng nhất độ ẩm không khí với độ ẩm đất.
+
+## 4.3. Water & Mineral Uptake Simulator
+
+Mô phỏng quá trình hấp thụ nước và khoáng chất.
+
+Cấu trúc:
+
+Soil → Root Hair → Root Cortex → Xylem → Stem → Leaf.
+
+Hiển thị quá trình vận chuyển nước và khoáng chất từ đất đến các cơ quan.
+
+Các thông số:
+
+- Soil Moisture.
+- Soil pH.
+- Nitrogen.
+- Phosphorus.
+- Potassium.
+- Root Health.
+- Nutrient Availability.
+
+Liên kết trực tiếp với Soil Inspector từ P1.
+
+Khi thay đổi loại đất hoặc NPK trong mô phỏng, kết quả hấp thụ phải thay đổi hợp lý.
+
+## 4.4. Plant Respiration Simulator
+
+Mô phỏng hô hấp tế bào.
+
+Hiển thị:
+
+- Glucose.
+- Oxygen.
+- Carbon Dioxide.
+- Water.
+- ATP Production.
+
+Phương trình tổng quát:
+
+C₆H₁₂O₆ + 6O₂
+→ 6CO₂ + 6H₂O + Energy.
+
+Phân biệt hô hấp tế bào với quang hợp.
+
+Cho phép người chơi quan sát mối liên hệ giữa các quá trình này trong hoạt động sống của thực vật.
+
+## 4.5. Limiting Factor Experiment
+
+Xây dựng thí nghiệm yếu tố giới hạn.
+
+Người chơi thay đổi một yếu tố trong khi giữ các yếu tố khác ổn định.
+
+Ví dụ:
+
+- Thí nghiệm cường độ ánh sáng.
+- Thí nghiệm nồng độ CO₂.
+- Thí nghiệm nhiệt độ.
+- Thí nghiệm độ ẩm đất.
+- Thí nghiệm dinh dưỡng.
+
+Hiển thị biểu đồ phản ứng và yếu tố đang giới hạn tốc độ quang hợp.
+
+---
+
+# 5. MODULE D – PLANT GROWTH & DEVELOPMENT
+
+## 5.1. Growth Stages
+
+Mô phỏng các giai đoạn phát triển:
+
+- Seed.
+- Germination.
+- Seedling.
+- Vegetative Growth.
+- Flowering.
+- Fruit Development.
+- Maturity.
+
+Không áp dụng một chu kỳ giống hệt nhau cho cả 300 loài cây.
+
+Cần sử dụng Plant Growth Profile để xác định giai đoạn phù hợp.
+
+Liên kết với Growth Progress trong Plant System hiện tại.
+
+## 5.2. Plant Hormones
+
+Bổ sung chuyên đề về hormone thực vật.
+
+Các hormone:
+
+1. Auxin.
+2. Gibberellins.
+3. Cytokinins.
+4. Abscisic Acid (ABA).
+5. Ethylene.
+
+Khi chọn từng hormone, hiển thị:
+
+- Nơi tổng hợp và vận chuyển ở mức khái quát.
+- Chức năng sinh lý.
+- Quá trình phát triển chịu ảnh hưởng.
+- Mô hình trực quan.
+- Các ví dụ tương ứng.
+
+Bổ sung mô phỏng:
+
+### Phototropism
+Sinh trưởng hướng sáng.
+
+### Gravitropism
+Sinh trưởng hướng trọng lực.
+
+### Apical Dominance
+Ưu thế ngọn.
+
+### Seed Germination
+Nảy mầm.
+
+### Fruit Ripening
+Quá trình chín của quả.
+
+Các hoạt động phải được xây dựng theo mô hình giáo dục đơn giản hóa, không giả lập sai cơ chế sinh học.
+
+## 5.3. Development Comparison
+
+Cho phép so sánh quá trình sinh trưởng của hai hoặc nhiều loài cây.
+
+Ví dụ:
+
+- Cây ngắn ngày và cây lâu năm.
+- Cây ưa sáng và cây chịu bóng.
+- Cây chịu hạn và cây ưa ẩm.
+- Cây có hạt và nhóm thực vật sinh sản bằng bào tử.
+
+Hiển thị thời gian sinh trưởng và đặc điểm phát triển.
+
+---
+
+# 6. MODULE E – PLANT REPRODUCTION & ECOLOGICAL ADAPTATION
+
+## 6.1. Reproductive Biology
+
+Phát triển hệ thống nghiên cứu sinh sản thực vật.
+
+Các nội dung:
+
+- Sexual Reproduction.
+- Asexual Reproduction.
+- Pollination.
+- Fertilization.
+- Seed Formation.
+- Seed Dispersal.
+- Vegetative Propagation.
+
+Đối với thực vật có hoa:
+
+- Cấu tạo hoa.
+- Nhị và nhụy.
+- Hạt phấn.
+- Noãn.
+- Thụ phấn.
+- Thụ tinh kép.
+- Hình thành hạt và quả.
+
+Đối với thực vật không có hoa, sử dụng mô hình sinh sản thích hợp theo nhóm phân loại.
+
+Tích hợp với Pollination System của P2.
+
+Không tạo lại công thức lai giống của Gene System hiện có.
+
+## 6.2. Adaptation Research
+
+Nghiên cứu khả năng thích nghi với môi trường.
+
+Các nhóm chủ đề:
+
+### Xerophyte Adaptation
+Thực vật thích nghi với môi trường khô hạn.
+
+### Hydrophyte Adaptation
+Thực vật thích nghi với môi trường nước.
+
+### Mesophyte Adaptation
+Thực vật sống trong môi trường có điều kiện nước trung bình.
+
+### Shade Tolerance
+Khả năng thích nghi với ánh sáng yếu.
+
+### Temperature Adaptation
+Khả năng thích nghi với nhiệt độ.
+
+### Salinity Tolerance
+Khả năng chịu mặn, nếu có dữ liệu tương ứng.
+
+Các nghiên cứu phải liên kết với 5 vùng của P3.
+
+Ví dụ:
+
+- Thung lũng khô hạn: nghiên cứu khả năng chịu hạn.
+- Đầm lầy: nghiên cứu thực vật thủy sinh.
+- Cao nguyên: nghiên cứu khả năng thích nghi với khí hậu mát.
+- Rừng nhiệt đới: nghiên cứu khả năng thích nghi với điều kiện nóng ẩm.
+
+## 6.3. Species Comparison
+
+Xây dựng bảng so sánh hai hoặc nhiều loài.
+
+Các thông tin:
+
+- Scientific Name.
+- Plant Family.
+- Growth Type.
+- Preferred Climate.
+- Water Requirement.
+- Light Requirement.
+- Soil Preference.
+- Reproductive Type.
+- Adaptation Characteristics.
+
+Không tạo dữ liệu khoa học giả khi Plant Profile chưa đầy đủ.
+
+Các trường chưa có dữ liệu phải hiển thị trạng thái chưa nghiên cứu hoặc chưa xác minh.
+
+---
+
+# 7. MODULE F – SCIENTIFIC RESEARCH WORKBENCH
+
+Đây là trung tâm gameplay của P4.
+
+Người chơi phải có thể thực hiện các dự án nghiên cứu thay vì chỉ đọc kiến thức.
+
+## 7.1. Research Workflow
+
+Mỗi dự án nghiên cứu có quy trình:
+
+1. Select Research Topic.
+2. Select Plant Specimen.
+3. Select Environmental Parameters.
+4. Configure Experiment.
+5. Run Simulation.
+6. Observe Results.
+7. Analyze Data.
+8. Record Conclusion.
+9. Complete Research Project.
+
+Kết quả nghiên cứu được lưu vào Research Journal.
+
+## 7.2. Experiment Templates
+
+Bổ sung các thí nghiệm mẫu:
+
+### Experiment 01 – Light & Photosynthesis
+Nghiên cứu ảnh hưởng của cường độ ánh sáng lên quang hợp.
+
+### Experiment 02 – Temperature & Growth
+Nghiên cứu ảnh hưởng của nhiệt độ lên sinh trưởng.
+
+### Experiment 03 – Soil pH & Nutrient Uptake
+Nghiên cứu quan hệ giữa pH đất và khả năng hấp thụ dinh dưỡng.
+
+### Experiment 04 – Water & Transpiration
+Nghiên cứu ảnh hưởng của nước và độ ẩm không khí đến thoát hơi nước.
+
+### Experiment 05 – Plant Adaptation
+So sánh khả năng thích nghi của các loài ở nhiều vùng địa lý.
+
+### Experiment 06 – Pollination & Fruit Set
+Nghiên cứu ảnh hưởng của thụ phấn đến sự phát triển quả.
+
+## 7.3. Variable Control
+
+Mỗi thí nghiệm cần phân biệt:
+
+- Independent Variable.
+- Dependent Variable.
+- Controlled Variables.
+
+Cho phép giữ cố định các yếu tố không được nghiên cứu.
+
+Khi chạy thí nghiệm:
+- Ghi lại thông số đầu vào.
+- Tính toán kết quả.
+- Hiển thị dữ liệu.
+- Vẽ biểu đồ.
+- Lưu lịch sử chạy.
+
+Không sử dụng random để tạo kết quả khoa học không kiểm soát.
+
+Sử dụng mô hình xác định (deterministic simulation).
+
+Nếu mô hình có yếu tố ngẫu nhiên được thiết kế riêng, phải lưu seed để có thể tái lập kết quả.
+
+## 7.4. Scientific Data Visualization
+
+Hỗ trợ:
+
+- Line Chart.
+- Bar Chart.
+- Scatter Plot.
+- Comparison Chart.
+- Timeline.
+- Growth Curve.
+
+Ví dụ:
+
+Light Intensity vs Photosynthesis Rate.
+
+Temperature vs Growth Rate.
+
+Soil pH vs Nutrient Availability.
+
+Humidity vs Transpiration Rate.
+
+Biểu đồ phải được tạo từ dữ liệu của chính thí nghiệm.
+
+Không dùng dữ liệu minh họa như thể đó là kết quả thực nghiệm thực tế.
+
+Mọi kết quả phải được gắn nhãn rõ: mô phỏng trong game, không phải số liệu đo từ thí nghiệm thực ngoài đời.
+
+---
+
+# 8. MODULE G – RESEARCH PROGRESSION & KNOWLEDGE TREE
+
+## 8.1. Knowledge Tree
+
+Thiết kế cây kiến thức gồm 5 nhánh:
+
+- Anatomy.
+- Cell Biology.
+- Physiology.
+- Development.
+- Ecology.
+
+Mỗi nhánh có các bài học và nghiên cứu liên kết.
+
+Ví dụ:
+
+Anatomy:
+- Cấu tạo rễ.
+- Cấu tạo thân.
+- Cấu tạo lá.
+- Cấu tạo hoa.
+- Các loại mô.
+
+Cell Biology:
+- Tế bào thực vật.
+- Lục lạp.
+- Ty thể.
+- Không bào.
+- Thành tế bào.
+
+Physiology:
+- Quang hợp.
+- Hô hấp.
+- Thoát hơi nước.
+- Vận chuyển khoáng.
+- Cân bằng nước.
+
+Development:
+- Nảy mầm.
+- Hormone thực vật.
+- Sinh trưởng.
+- Ra hoa.
+- Hình thành quả.
+
+Ecology:
+- Thích nghi môi trường.
+- Quan hệ thực vật và sinh vật.
+- Đa dạng sinh học.
+- Phân bố thực vật.
+
+## 8.2. Research Unlocks
+
+Khi hoàn thành nghiên cứu, có thể mở khóa:
+
+- Knowledge Cards.
+- Plant Profiles.
+- New Microscopic Views.
+- 3D Anatomy Models.
+- Research Achievements.
+- Encyclopedia Entries.
+- Regional Research Missions.
+
+Các phần thưởng chỉ phục vụ tiến trình nghiên cứu và nội dung game.
+
+Không tăng sức mạnh cây một cách mất cân bằng.
+
+---
+
+# 9. MODULE H – PLANT SCIENTIFIC ENCYCLOPEDIA
+
+Tích hợp với Book System hiện tại.
+
+Không xây dựng một bộ sưu tập cây hoàn toàn mới.
+
+Mỗi loài trong 300 loài thực vật được mở rộng với các trường:
+
+- Common Name.
+- Scientific Name.
+- Plant Family.
+- Taxonomic Group.
+- Plant Morphology.
+- Anatomy Profile.
+- Growth Type.
+- Reproduction Type.
+- Preferred Environment.
+- Ecological Adaptation.
+- Research Status.
+
+## 9.1. Research Completion
+
+Mỗi loài có tiến trình nghiên cứu:
+
+- Undiscovered.
+- Observed.
+- Anatomy Studied.
+- Physiology Studied.
+- Ecology Studied.
+- Fully Researched.
+
+Không bắt buộc tất cả 300 loài phải có nội dung giải phẫu chi tiết ngay từ phiên bản đầu tiên.
+
+Sử dụng dữ liệu theo nhóm thực vật và bổ sung thông tin đặc thù của từng loài theo từng giai đoạn.
+
+## 9.2. Research Specimen
+
+Cho phép người chơi lựa chọn một cây đã sở hữu trong Collection làm mẫu nghiên cứu.
+
+Các thao tác:
+- Open Specimen.
+- View Anatomy.
+- View Scientific Profile.
+- Start Research.
+- Compare Species.
+- Add to Journal.
+
+Không lấy mất cây thật trong bộ sưu tập.
+
+---
+
+# 10. MODULE I – UI & INTERACTION DESIGN
+
+Ưu tiên bố cục trực quan.
+
+Chỉ tạo bốn màn hình chính:
+
+### 1. Research Hub
+Tổng quan tiến trình, các nhánh nghiên cứu và phòng thí nghiệm.
+
+### 2. Plant Explorer
+Quan sát mô hình giải phẫu, tế bào, mô và bào quan.
+
+### 3. Research Workbench
+Thiết lập và chạy thí nghiệm mô phỏng.
+
+### 4. Research Journal
+Lưu trữ hồ sơ cây, kiến thức và kết quả nghiên cứu.
+
+Các chuyên đề khác được tổ chức dưới dạng tab hoặc panel.
+
+## 10.1. Interactive Models
+
+Ưu tiên:
+- Mô hình 3D xoay được.
+- Zoom.
+- Select.
+- Hide/Show.
+- Cutaway View.
+- Exploded View.
+- Layer Selection.
+- Labels & Annotations.
+
+Nếu thiết bị hoặc trình duyệt không hỗ trợ 3D:
+- Chuyển sang 2.5D hoặc sơ đồ 2D.
+- Không để màn hình trắng hoặc lỗi tải mô hình.
+
+## 10.2. Learning Interface
+
+Mỗi cấu trúc khoa học phải có:
+
+- Tên.
+- Mô tả.
+- Chức năng.
+- Vị trí.
+- Minh họa.
+- Ví dụ.
+- Mối liên hệ với các cấu trúc khác.
+
+Bố cục phải ưu tiên hình ảnh và khả năng tương tác nhưng vẫn đảm bảo kiến thức dễ đọc.
+
+---
+
+# 11. DATA ARCHITECTURE
+
+Thiết kế các entity logic:
+
+## ResearchProfile
+- userId
+- researchLevel
+- researchExperience
+- unlockedBranches
+- completedProjects
+- discoveryCount
+
+## PlantResearchProfile
+- plantId
+- anatomyStatus
+- physiologyStatus
+- ecologyStatus
+- researchCompletion
+- discoveredConcepts
+
+## ResearchProject
+- projectId
+- title
+- category
+- requiredSpecimens
+- experimentTemplate
+- unlockRequirements
+- rewardDefinition
+
+## ExperimentRun
+- runId
+- projectId
+- inputParameters
+- controlledVariables
+- outputData
+- simulationVersion
+- randomSeed
+- createdAt
+
+## PlantAnatomyProfile
+- plantId
+- organs
+- tissueTypes
+- anatomyModel
+- specimenReferences
+
+## KnowledgeArticle
+- articleId
+- category
+- scientificContent
+- visualizationReference
+- prerequisiteArticles
+- sourceMetadata
+- reviewStatus
+
+## ResearchJournal
+- journalId
+- researchRecords
+- completedExperiments
+- conclusions
+- discoveredConcepts
+
+Các entity trên là cấu trúc logic tham khảo.
+
+Phải tái sử dụng database và data model hiện tại nếu có thể.
+
+Không tạo bảng trùng lặp với Plant Book, Gene System hoặc Achievement System.
+
+---
+
+# 12. SCIENTIFIC ACCURACY & DATA QUALITY
+
+Đây là yêu cầu đặc biệt quan trọng.
+
+Nội dung sinh học phải đảm bảo:
+
+1. Tên khoa học đúng định dạng.
+2. Không nhầm lẫn giữa các nhóm thực vật.
+3. Không áp dụng cấu trúc hoa cho những loài không có hoa.
+4. Không nhầm lẫn quang hợp và hô hấp tế bào.
+5. Phân biệt các loại mô và chức năng của chúng.
+6. Phân biệt vận chuyển nước và vận chuyển sản phẩm quang hợp.
+7. Phân biệt dữ liệu thực vật thực tế và mô phỏng trong game.
+8. Không tự tạo tên khoa học hoặc đặc điểm sinh học khi dữ liệu chưa xác minh.
+
+Mỗi bài nghiên cứu cần có metadata:
+
+- Source Name.
+- Source URL hoặc tài liệu tham khảo.
+- Scientific Review Status.
+- Content Version.
+- Last Updated.
+
+Ưu tiên tài liệu thực vật học, sinh học phổ thông và nguồn học thuật đáng tin cậy.
+
+Nội dung chưa được xác minh phải được đánh dấu Draft hoặc Unverified.
+
+Các mô phỏng phải sử dụng mô hình toán học đơn giản hóa nhưng bảo toàn các nguyên lý khoa học quan trọng.
+
+Không xây dựng nội dung như thể mô phỏng trong game là kết quả đo lường của thí nghiệm ngoài đời.
+
+---
+
+# 13. PERFORMANCE & ARCHITECTURE
+
+Yêu cầu:
+
+- Không tải toàn bộ 300 mô hình 3D cùng lúc.
+- Lazy Load các mô hình.
+- Cache nội dung đã mở.
+- Tối ưu texture và animation.
+- Tách simulation khỏi rendering.
+- Không chạy mô phỏng mỗi frame.
+- Không để Research Center ảnh hưởng đến FPS của Garden.
+
+Sử dụng các module độc lập:
+
+- Anatomy Renderer.
+- Cell Visualization.
+- Physiology Simulator.
+- Experiment Engine.
+- Knowledge System.
+
+Các module có thể được gọi thông qua Research Center.
+
+Không tạo hệ thống phụ thuộc vòng tròn.
+
+---
+
+# 14. INTEGRATION WITH P1 – P3
+
+## P1 – EcoSystem Engine
+
+P4 đọc dữ liệu:
+
+- Temperature.
+- Moisture.
+- Sunlight.
+- Soil pH.
+- Soil NPK.
+- Organic Matter.
+- Water Availability.
+
+Sử dụng dữ liệu thật từ môi trường game để thực hiện các thí nghiệm.
+
+## P2 – Living Ecosystem
+
+P4 đọc dữ liệu:
+
+- Pollination Activity.
+- Biodiversity.
+- Habitat.
+- Pest Pressure.
+- Ecological Events.
+
+Cho phép nghiên cứu tương tác giữa thực vật và các sinh vật.
+
+## P3 – World Expansion
+
+P4 đọc dữ liệu của 5 vùng:
+
+- Đồng bằng phù sa.
+- Rừng nhiệt đới.
+- Cao nguyên sương mù.
+- Đầm lầy và hồ nước.
+- Thung lũng khô hạn.
+
+Cho phép so sánh khả năng thích nghi thực vật giữa các vùng.
+
+## Gene System
+
+Chỉ đọc dữ liệu di truyền đã tồn tại:
+
+- G.
+- Y.
+- P.
+- V.
+- d.
+- r.
+- m.
+- h.
+
+Có thể hiển thị mối liên hệ giữa đặc tính di truyền, kiểu hình và khả năng thích nghi.
+
+Không thay thế hoặc ghi đè Gene System.
+
+P4 không tự tạo thêm cơ chế lai giống hoặc đột biến mới.
+
+## Plant System
+
+Research Simulator mặc định hoạt động trong môi trường thử nghiệm độc lập.
+
+Không tự động thay đổi:
+- Cây đang trồng.
+- Growth Progress.
+- Soil State.
+- Plant Health.
+- Inventory.
+
+Chỉ khi có tính năng áp dụng kết quả nghiên cứu được xác nhận thì mới ghi thay đổi vào game.
+
+---
+
+# 15. MIGRATION & BACKWARD COMPATIBILITY
+
+Bảo toàn toàn bộ dữ liệu cũ:
+
+- 300 loài cây.
+- Plant Collection.
+- Plant Level 100.
+- Genetic Traits.
+- Breeding Recipes.
+- 12 luống đất hiện tại.
+- Tài nguyên.
+- AFK.
+- Achievements.
+- Regional Progress.
+- Habitat.
+- Ecosystem State.
+
+Không làm mất hoặc thay đổi dữ liệu người chơi khi thêm Research Center.
+
+Nếu cần thêm metadata vào Plant Profile, phải sử dụng migration có khả năng rollback.
+
+Không tự động đặt trạng thái Fully Researched cho toàn bộ cây.
+
+---
+
+# 16. TESTING & VALIDATION
+
+## A. Anatomy Tests
+
+- Mỗi bộ phận thực vật hiển thị đúng.
+- Các mô được phân loại chính xác.
+- Tế bào thực vật có cấu trúc hợp lý.
+- Mô hình không sai tỷ lệ nghiêm trọng.
+- Không áp dụng cấu trúc không phù hợp cho một nhóm cây.
+
+## B. Physiology Tests
+
+- Quang hợp phản ứng đúng với yếu tố giới hạn.
+- Thoát hơi nước phản ứng đúng với điều kiện môi trường.
+- Hấp thụ nước liên kết với độ ẩm và tình trạng rễ.
+- Mô hình hô hấp và quang hợp không bị nhầm lẫn.
+- Kết quả mô phỏng nằm trong giới hạn hợp lệ.
+
+## C. Experiment Tests
+
+- Có thể thay đổi biến đầu vào.
+- Biến kiểm soát giữ đúng giá trị.
+- Kết quả được tính từ đầu vào thực tế.
+- Biểu đồ hiển thị đúng dữ liệu.
+- Có thể chạy lại thí nghiệm với cùng điều kiện và nhận kết quả nhất quán.
+- Lịch sử nghiên cứu được lưu chính xác.
+
+## D. Integration Tests
+
+- Research ↔ Plant Book.
+- Research ↔ EcoSystem.
+- Research ↔ Living Ecosystem.
+- Research ↔ Regional System.
+- Research ↔ Gene System.
+- Research ↔ Achievement.
+
+## E. Regression Tests
+
+Đảm bảo không ảnh hưởng:
+
+- Garden.
+- Plant Growth.
+- Weather.
+- Fertilizer.
+- Gacha.
+- Breeding.
+- Marketplace.
+- Shop.
+- Battle.
+- Tasks.
+- AFK.
+- World Map.
+
+## F. Performance Tests
+
+- Tải và hiển thị mô hình.
+- Chuyển đổi chế độ quan sát.
+- Chạy mô phỏng nhiều biến.
+- Lưu kết quả nghiên cứu.
+- Đọc hồ sơ 300 loài.
+- Không memory leak.
+- Có fallback khi WebGL hoặc tài nguyên 3D không khả dụng.
+
+---
+
+# 17. ACCEPTANCE CRITERIA
+
+Chỉ nghiệm thu P4 khi:
+
+[ ] Có Research Center hoạt động thực tế.
+
+[ ] Có 5 nhánh nghiên cứu.
+
+[ ] Có Plant Anatomy Explorer.
+
+[ ] Có Plant Tissue Explorer.
+
+[ ] Có Plant Cell Explorer.
+
+[ ] Có Microscopic Observation.
+
+[ ] Có Photosynthesis Simulator.
+
+[ ] Có Transpiration Simulator.
+
+[ ] Có Water & Mineral Uptake Simulator.
+
+[ ] Có Plant Respiration Simulator.
+
+[ ] Có Plant Growth & Development.
+
+[ ] Có Plant Hormone Research.
+
+[ ] Có Plant Reproduction Research.
+
+[ ] Có Plant Adaptation Research.
+
+[ ] Có Scientific Research Workbench.
+
+[ ] Có Experiment Templates.
+
+[ ] Có biểu đồ kết quả nghiên cứu.
+
+[ ] Có Research Journal.
+
+[ ] Tích hợp với 300 loài cây hiện có.
+
+[ ] Tích hợp P1, P2 và P3.
+
+[ ] Có nguồn tham khảo và trạng thái kiểm duyệt nội dung.
+
+[ ] Không làm thay đổi dữ liệu cây thật khi chạy thí nghiệm.
+
+[ ] Không có lỗi nghiêm trọng về tính chính xác khoa học.
+
+[ ] Regression Tests đạt yêu cầu.
+
+---
+
+# 18. IMPLEMENTATION ROADMAP
+
+Triển khai thành 5 giai đoạn:
+
+## PHASE 1 – RESEARCH FOUNDATION
+- Kiểm tra kiến trúc hiện tại.
+- Xây dựng Research Hub.
+- Xây dựng Research Profile.
+- Xây dựng Knowledge Tree.
+- Tích hợp Plant Book.
+
+## PHASE 2 – PLANT STRUCTURE
+- Whole Plant Explorer.
+- Plant Tissue Explorer.
+- Plant Cell Explorer.
+- Microscopic Observation.
+- Anatomy Encyclopedia.
+
+## PHASE 3 – PHYSIOLOGY SIMULATION
+- Photosynthesis.
+- Transpiration.
+- Water & Mineral Uptake.
+- Respiration.
+- Growth & Hormones.
+
+## PHASE 4 – EXPERIMENT & ECOLOGICAL RESEARCH
+- Research Workbench.
+- Experiment Engine.
+- Reproduction Research.
+- Adaptation Research.
+- Species Comparison.
+- Research Journal.
+
+## PHASE 5 – VALIDATION
+- Scientific Accuracy Audit.
+- Data Validation.
+- Integration Tests.
+- Performance Tests.
+- Regression Tests.
+
+---
+
+# FINAL OBJECTIVE
+
+Hoàn thiện Botanical Research Center để Vườn Mầm không chỉ là game trồng cây, mà còn trở thành một môi trường học tập và khám phá sinh học thực vật tương tác.
+
+Người chơi có thể đi từ quan sát một cây hoàn chỉnh đến khám phá mô, tế bào, bào quan và các quá trình sinh lý.
+
+Họ có thể thay đổi điều kiện môi trường, thực hiện thí nghiệm mô phỏng, quan sát biểu đồ và lưu kết quả nghiên cứu.
+
+**P4 phải kết nối kiến thức sinh học với gameplay thực tế, đảm bảo khoa học chính xác, dữ liệu có thể truy xuất và mô phỏng có thể kiểm thử.**
+
+Không mở rộng sang các hệ thống ngoài phạm vi nghiên cứu thực vật.
+
+Ưu tiên chất lượng mô hình, tính tương tác, tính chính xác khoa học và hiệu suất.

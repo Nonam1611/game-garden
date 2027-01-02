@@ -82,6 +82,58 @@ export function buildCompactSave(state: GameState): Record<string, unknown> {
     },
     npcSeedOffers: state.npcSeedOffers,
     seedShopDay: state.seedShopDay,
+    eco: state.eco
+      ? {
+          ...state.eco,
+          logs: (state.eco.logs || []).slice(0, 12),
+          living: state.eco.living
+            ? {
+                ...state.eco.living,
+                logs: (state.eco.living.logs || []).slice(0, 10),
+                eventHistory: (state.eco.living.eventHistory || []).slice(0, 8),
+              }
+            : undefined,
+          world: state.eco.world
+            ? {
+                ...state.eco.world,
+                regions: Object.fromEntries(
+                  Object.entries(state.eco.world.regions).map(([rid, r]) => [
+                    rid,
+                    {
+                      ...r,
+                      journal: (r.journal || []).slice(0, 8),
+                      garden: r.garden
+                        ? {
+                            ...r.garden,
+                            living: {
+                              ...r.garden.living,
+                              logs: (r.garden.living.logs || []).slice(0, 6),
+                              eventHistory: (r.garden.living.eventHistory || []).slice(0, 6),
+                            },
+                          }
+                        : undefined,
+                    },
+                  ])
+                ),
+              }
+            : undefined,
+          research: state.eco.research
+            ? {
+                ...state.eco.research,
+                experimentHistory: (state.eco.research.experimentHistory || []).slice(0, 10),
+                journal: (state.eco.research.journal || []).slice(0, 12),
+              }
+            : undefined,
+          genetics: state.eco.genetics
+            ? {
+                ...state.eco.genetics,
+                breedingLines: (state.eco.genetics.breedingLines || []).slice(0, 16),
+                seedBank: (state.eco.genetics.seedBank || []).slice(0, 24),
+                simulations: (state.eco.genetics.simulations || []).slice(0, 12),
+              }
+            : undefined,
+        }
+      : undefined,
   };
   // Firestore từ chối giá trị undefined (vd. exhibition.lastRank khi chưa dự thi)
   return JSON.parse(JSON.stringify(compact)) as Record<string, unknown>;

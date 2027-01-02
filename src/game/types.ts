@@ -57,6 +57,7 @@ export type ViewKey =
   | 'exhibition'
   | 'sanctuary'
   | 'battle'
+  | 'research'
   | 'guide'
   | 'help';
 
@@ -618,4 +619,884 @@ export interface GameState {
   battleDeck: string[];
   skillMats: Record<SkillMaterialKey, number>;
   skillLv: Record<string, SkillLevels>;
+  // P1 EcoSystem Engine (optional for seamless backward compatibility)
+  eco?: EcoSystemState;
 }
+
+// --- P1 EcoSystem Engine Types ---
+export type SeasonKey = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export type SoilTypeKey = 'alluvial' | 'loam' | 'sandy' | 'clay' | 'humus';
+
+export type ExpandedWeatherKey =
+  | 'sunny'
+  | 'cloudy'
+  | 'light_rain'
+  | 'heavy_rain'
+  | 'thunderstorm'
+  | 'heatwave'
+  | 'cold_wave'
+  | 'fog';
+
+export type CompatibilityTier = 'ideal' | 'good' | 'average' | 'unfavorable' | 'harsh';
+
+export interface SeasonParameters {
+  name: string;
+  shortName: string;
+  tempOffset: number; // °C offset from base
+  humidityOffset: number; // %
+  sunlightOffset: number; // %
+  rainfallMult: number;
+  windMult: number;
+  growthBias: number; // mild seasonal modifier
+  desc: string;
+  accentColor: string;
+}
+
+export interface EnvironmentConfig {
+  seasonDurationDays: number;
+  seasonsPerYear: number;
+  baseTemperatureC: number;
+  baseHumidityPct: number;
+  baseSunlightPct: number;
+  autoWaterStartPct: number;
+  autoWaterStopPct: number;
+  waterlogThresholdPct: number;
+  waterlogMinHours: number;
+  maxCatchUpHours: number;
+  migrationGraceHours: number;
+  minEnvGrowthMult: number;
+  maxEnvGrowthMult: number;
+  soilDepletionPerDay: { n: number; p: number; k: number; om: number };
+  restingRecoveryPerDay: { n: number; p: number; k: number; om: number; fertility: number };
+  seasonParameters: Record<SeasonKey, SeasonParameters>;
+}
+
+export interface SeasonState {
+  id: SeasonKey;
+  name: string;
+  shortName: string;
+  yearNumber: number;
+  dayInYear: number; // 1..28
+  dayInSeason: number; // 1..7
+  daysUntilNextSeason: number;
+  hoursUntilNextSeason: number;
+  summary: string;
+  accentColor: string;
+}
+
+export interface EnvironmentState {
+  currentSeason: SeasonState;
+  currentWeather: WeatherKey;
+  weatherCondition: ExpandedWeatherKey;
+  weatherName: string;
+  currentTemperature: number; // °C
+  humidity: number; // 0..100 %
+  sunlight: number; // 0..100 %
+  rainfall: number; // mm/h equivalent
+  windSpeed: number; // km/h
+  evaporation: number; // normalized 0..10 index
+  isNight: boolean;
+  isFullMoon: boolean;
+  isStorm: boolean;
+}
+
+export interface SoilTypeDef {
+  id: SoilTypeKey;
+  name: string;
+  shortName: string;
+  waterRetention: number; // 0..1 (higher keeps water longer)
+  drainageRate: number; // 0..1 (higher drains excess faster)
+  nutrientRetention: number; // 0..1 (higher loses NPK slower)
+  baseOrganicMatter: number; // 0..100
+  baseFertility: number; // 0..100
+  basePH: number; // 3.5..9.5
+  baseN: number;
+  baseP: number;
+  baseK: number;
+  switchCostCoin: number;
+  color: string;
+  surfaceDry: string;
+  surfaceMoist: string;
+  surfaceWet: string;
+  desc: string;
+}
+
+export interface PlotSoilState {
+  plotId: string;
+  soilType: SoilTypeKey;
+  moisture: number; // 0..100
+  pH: number; // 3.5..9.5
+  nitrogen: number; // 0..100
+  phosphorus: number; // 0..100
+  potassium: number; // 0..100
+  organicMatter: number; // 0..100
+  fertility: number; // 0..100 (composite formula, NOT sum of NPK)
+  drainageEfficiency: number; // 0..100
+  waterlogHours: number; // sustained hours above 92%
+  restHours: number; // hours resting empty
+  lastPlantId?: string;
+  consecutiveSameCrop: number;
+  harvestCount: number;
+  lastSimulationTime: number; // game hour
+}
+
+export interface PlantEnvironmentProfile {
+  plantId: string;
+  preferredSeason: SeasonKey;
+  secondarySeasons: SeasonKey[];
+  optimalTemperature: number; // °C
+  temperatureTolerance: number; // ±°C
+  preferredSoil: SoilTypeKey;
+  optimalPH: number; // 3.5..9.5
+  phTolerance: number; // ±pH
+  waterRequirement: 'low' | 'medium' | 'high';
+  optimalMoistureMin: number;
+  optimalMoistureMax: number;
+  nutrientRequirement: { n: number; p: number; k: number }; // target 0..100 levels
+  droughtTolerance: number; // 0..1
+  floodTolerance: number; // 0..1
+  isDefaultProfile?: boolean;
+}
+
+export interface CompatibilityReport {
+  score: number; // 0..100
+  tier: CompatibilityTier;
+  label: string;
+  breakdown: {
+    season: number;
+    temperature: number;
+    soil: number;
+    pH: number;
+    moisture: number;
+    nutrient: number;
+  };
+  growthMultiplier: number; // clamped within config
+  waterFactor: number;
+  nutrientFactor: number;
+  temperatureFactor: number;
+  phFactor: number;
+  yieldBonusPct: number;
+  qualityScore: number; // 0..100
+  bloomFactor: number;
+  diseaseResistFactor: number;
+  limitingFactors: string[];
+  recommendations: string[];
+  warnings: string[];
+}
+
+export interface EnvironmentSimulationLog {
+  plotId: string;
+  timestamp: number; // game hour
+  previousState: { moisture: number; fertility: number; n: number; p: number; k: number; pH: number };
+  updatedState: { moisture: number; fertility: number; n: number; p: number; k: number; pH: number };
+  appliedModifiers: string[];
+  triggeredEvents: string[];
+}
+
+export interface EcoSystemState {
+  schemaVersion: number;
+  migratedAt: number; // game hour
+  migrationGraceUntil: number; // game hour
+  plotSoils: Record<string, PlotSoilState>;
+  waterConsumedTotal: number;
+  waterConsumedToday: number;
+  waterConsumedDay: number;
+  logs: EnvironmentSimulationLog[];
+  living?: LivingEcosystemState;
+  world?: WorldState;
+  research?: ResearchState;
+  genetics?: GeneticsState;
+}
+
+// --- P2: LIVING ECOSYSTEM ENGINE ---
+
+export type ThreatCategory = 'pest' | 'disease';
+
+export type HabitatKey =
+  | 'pollinator_garden'
+  | 'soil_habitat'
+  | 'pond_wetland'
+  | 'wildlife_shelter';
+
+export type CoverageGroup = 'zone_a' | 'zone_b' | 'all';
+
+export type FloweringStage =
+  | 'vegetative'
+  | 'budding'
+  | 'flowering'
+  | 'pollination'
+  | 'fruiting'
+  | 'harvest_ready';
+
+export type ActivityPeriod = 'day' | 'night' | 'both';
+
+export type EcologicalEventType =
+  | 'pollinator_bloom'
+  | 'beneficial_visit'
+  | 'pest_outbreak'
+  | 'ecosystem_recovery'
+  | 'seasonal_migration';
+
+export type BiodiversityLevel = 'poor' | 'low' | 'moderate' | 'rich' | 'high';
+
+export interface HelperEcologicalProfile {
+  helperId: HelperKey;
+  roleLabel: string;
+  preferredHabitat: HabitatKey;
+  activityPeriod: ActivityPeriod;
+  environmentalRequirement: {
+    minTempC: number;
+    maxTempC: number;
+    maxRainfall: number; // > this limits flying/surface activity
+    minMoisture?: number;
+    minOrganicMatter?: number;
+  };
+  interactionTargets: {
+    plants?: 'flowering' | 'all';
+    pests?: ThreatKey[];
+    soil?: boolean;
+    monitoring?: boolean;
+  };
+  interactionStrength: number; // 0..1 base strength per unit
+  populationLimit: number;
+  coverageGroup: CoverageGroup;
+  ecologicalContribution: string;
+}
+
+export interface HabitatDef {
+  id: HabitatKey;
+  name: string;
+  shortName: string;
+  supportedSpecies: HelperKey[];
+  baseCoverageGroup: CoverageGroup;
+  maxLevel: number;
+  buildCostCoin: number;
+  upgradeBaseCoin: number;
+  desc: string;
+  ecologicalBenefit: string;
+}
+
+export interface HabitatState {
+  habitatId: HabitatKey;
+  habitatType: HabitatKey;
+  level: number; // 0 = chưa xây, 1..5 = cấp độ
+  condition: number; // 0..100
+  attractionRating: number; // 0..100
+  supportedSpecies: HelperKey[];
+  coverageGroup: CoverageGroup;
+}
+
+export interface PollinationState {
+  plotId: string;
+  needsPollination: boolean;
+  floweringStage: FloweringStage;
+  pollinationIndex: number; // 0..100
+  pollinationActivity: number; // 0..100
+  fruitSetModifier: number; // 1.0..1.18
+  yieldBonusPct: number; // 0..12
+  lastPollinationTime: number;
+}
+
+export interface PlotEcologicalState {
+  plotId: string;
+  pollination: PollinationState;
+  pestPressure: number; // 0..100
+  diseasePressure: number; // 0..100
+  ecologicalHealth: number; // 0..100
+  lastUpdateTime: number;
+}
+
+export interface HelperInteraction {
+  helperId: HelperKey;
+  interactionType: 'pollination' | 'pest_control' | 'soil_improvement' | 'night_monitoring';
+  targetType: 'plant' | 'pest' | 'soil' | 'garden';
+  targetId: string;
+  interactionStrength: number; // 0..1
+  coverageGroup: CoverageGroup;
+  activityFactor: number; // 0..1 current time/weather effectiveness
+  statusReason: string;
+  lastInteractionTime: number;
+}
+
+export interface EcologicalEvent {
+  eventId: string;
+  eventType: EcologicalEventType;
+  name: string;
+  desc: string;
+  startTime: number;
+  duration: number; // hours
+  affectedPlots: string[];
+  affectedSpecies: HelperKey[];
+  eventStatus: 'active' | 'completed';
+  rewardSummary?: string;
+}
+
+export interface EcologicalSimulationLog {
+  timestamp: number;
+  plotId: string;
+  interactionType: string;
+  sourceEntity: string;
+  targetEntity: string;
+  appliedEffect: string;
+  previousState: { pollination: number; pest: number; disease: number };
+  updatedState: { pollination: number; pest: number; disease: number };
+}
+
+export interface BiodiversityReport {
+  score: number; // 0..100
+  level: BiodiversityLevel;
+  label: string;
+  titleUnlocked: string;
+  breakdown: {
+    plantDiversity: number;
+    helperDiversity: number;
+    habitatDiversity: number;
+    pollinationActivity: number;
+    ecologicalBalance: number;
+    soilEcosystemHealth: number;
+  };
+}
+
+export interface LivingEcosystemConfig {
+  biodiversityWeights: {
+    plantDiversity: number;
+    helperDiversity: number;
+    habitatDiversity: number;
+    pollinationActivity: number;
+    ecologicalBalance: number;
+    soilEcosystemHealth: number;
+  };
+  zoneAssignments: {
+    zone_a: number[]; // plot indices
+    zone_b: number[];
+  };
+  maxActiveEvents: number;
+  maxPollinationBonusPct: number;
+  maxPestReductionPerHour: number;
+  maxDiseaseMitigationFactor: number; // <= 0.45 so helpers never replace cures
+  eventCooldownHours: number;
+}
+
+export interface LivingEcosystemState {
+  schemaVersion: number;
+  gardenId: string; // P3 World Expansion ready
+  biodiversityScore: number;
+  ecosystemHealth: number;
+  pollinationIndex: number;
+  pestPressure: number;
+  diseasePressure: number;
+  lastSimulationTime: number;
+  habitats: Record<HabitatKey, HabitatState>;
+  plots: Record<string, PlotEcologicalState>;
+  activeEvents: EcologicalEvent[];
+  eventHistory: EcologicalEvent[];
+  lastEventTriggeredAt: Record<string, number>;
+  logs: EcologicalSimulationLog[];
+}
+
+// --- P3: WORLD EXPANSION ENGINE ---
+
+export type RegionKey =
+  | 'dong_bang_phu_sa'
+  | 'rung_nhiet_doi'
+  | 'cao_nguyen_suong_mu'
+  | 'dam_lay_ho_nuoc'
+  | 'thung_lung_kho_han';
+
+export type RegionStatus = 'locked' | 'unlocked' | 'developing' | 'fully_restored';
+
+export interface RegionClimateProfile {
+  baseTempOffset: number; // relative to global baseTemperatureC
+  diurnalSwingMult: number; // day/night temperature swing factor
+  humidityOffset: number; // air humidity offset
+  sunlightOffset: number;
+  rainfallMult: number;
+  windMult: number;
+  fogChance: number; // 0..1 deterministic probability of mist (changes light/air humidity, NOT soil wet!)
+  waterAvailability: 'abundant' | 'normal' | 'limited';
+  seasonalModifiers: Record<SeasonKey, { tempOffset: number; rainfallMult: number; growthBias: number }>;
+}
+
+export interface RegionUnlockRequirement {
+  collectedPlants?: number;
+  totalHarvest?: number;
+  biodiversityScore?: number;
+  totalWaterActions?: number;
+  coinCost: number;
+}
+
+export type RegionMissionObjective =
+  | 'harvest_adapted'
+  | 'build_habitat'
+  | 'reach_biodiversity'
+  | 'harvest_count'
+  | 'switch_soil'
+  | 'water_count';
+
+export interface RegionMissionDef {
+  missionId: string;
+  regionId: RegionKey;
+  title: string;
+  desc: string;
+  objective: RegionMissionObjective;
+  target: number;
+  reward: {
+    coin?: number;
+    tk?: number;
+    essence?: number;
+    universal?: number;
+    masteryXp: number;
+  };
+}
+
+export interface RegionMissionProgress {
+  missionId: string;
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface RegionalDiscoveryRecord {
+  id: string;
+  regionId: RegionKey;
+  timestamp: number; // game hour
+  kind: 'unlock' | 'adapted_plant' | 'habitat' | 'biodiversity' | 'season_cycle' | 'mission' | 'restored';
+  title: string;
+  detail: string;
+}
+
+export interface RegionDefinition {
+  regionId: RegionKey;
+  regionName: string;
+  shortName: string;
+  classification: string;
+  description: string;
+  themeColor: string;
+  accentBg: string;
+  mapPos: { x: number; y: number }; // 0..100 SVG coordinates
+  defaultSoil: SoilTypeKey;
+  soilDistribution: SoilTypeKey[];
+  supportedHabitats: HabitatKey[];
+  preferredHelpers: HelperKey[];
+  nativePlantTags: string[]; // plant archetype IDs naturally adapted
+  climateProfile: RegionClimateProfile;
+  unlockRequirements: RegionUnlockRequirement;
+  defaultPlots: number;
+  maxPlots: number;
+  plotExpandBaseCost: number;
+  isHomeRegion?: boolean;
+  waterloggedWarningNote?: string;
+}
+
+export interface RegionalGardenState {
+  gardenId: string;
+  regionId: RegionKey;
+  plots: (PlotState | null)[];
+  autoWaterActive: Record<string, boolean>;
+  plotSoils: Record<string, PlotSoilState>;
+  living: LivingEcosystemState;
+  lastSimulationTime: number;
+}
+
+export interface RegionState {
+  regionId: RegionKey;
+  unlocked: boolean;
+  regionalMasteryXp: number;
+  regionalMasteryLevel: number; // 1..5
+  adaptedHarvests: number;
+  totalRegionalHarvests: number;
+  habitatsBuiltCount: number;
+  maxBiodiversityReached: number;
+  lastVisitedAt: number;
+  lastSimulationTime: number;
+  missions: Record<string, RegionMissionProgress>;
+  journal: RegionalDiscoveryRecord[];
+  /** Stored garden snapshot when player is currently visiting a different region. */
+  garden?: RegionalGardenState;
+}
+
+export interface WorldState {
+  schemaVersion: number;
+  activeRegionId: RegionKey;
+  regions: Record<RegionKey, RegionState>;
+}
+
+// --- P4: BOTANICAL RESEARCH & ADVANCED PLANT SCIENCE ---
+
+export type ResearchBranchKey =
+  | 'anatomy'
+  | 'cell'
+  | 'physiology'
+  | 'development'
+  | 'ecology';
+
+export type PlantResearchStatus =
+  | 'undiscovered'
+  | 'observed'
+  | 'anatomy_studied'
+  | 'physiology_studied'
+  | 'ecology_studied'
+  | 'fully_researched';
+
+export type TaxonomicGroup =
+  | 'flowering_dicot'
+  | 'flowering_monocot'
+  | 'aquatic'
+  | 'succulent'
+  | 'fern_spore'
+  | 'fungus_like';
+
+export type ScientificReviewStatus = 'verified' | 'simplified_model' | 'unverified';
+
+export interface ScientificSourceMeta {
+  sourceName: string;
+  sourceRef: string;
+  reviewStatus: ScientificReviewStatus;
+  contentVersion: string;
+  lastUpdated: string;
+}
+
+export interface PlantScientificProfile {
+  plantId: string;
+  commonName: string;
+  scientificName: string | null;
+  family: string | null;
+  taxonomicGroup: TaxonomicGroup;
+  taxonomicLabel: string;
+  growthType: string;
+  reproductionType: 'flowering_seed' | 'spore_bearing' | 'vegetative_bulb' | 'mycelial_spore';
+  reproductionLabel: string;
+  adaptationGroup: 'xerophyte' | 'hydrophyte' | 'mesophyte' | 'shade_tolerant';
+  adaptationLabel: string;
+  hasTrueFlowers: boolean;
+  verificationStatus: ScientificReviewStatus;
+  notes: string;
+}
+
+export interface PlantOrganDef {
+  id: 'root' | 'stem' | 'leaf' | 'reproductive' | 'fruit' | 'seed';
+  name: string;
+  scientificName: string;
+  layer: 'underground' | 'support' | 'canopy' | 'reproduction';
+  summary: string;
+  functions: string[];
+  cutawayNote: string;
+  nonFloweringNote: string;
+  pos3d: { x: number; y: number; z: number; r: number };
+  color: string;
+}
+
+export interface PlantTissueDef {
+  id: string;
+  group: 'meristematic' | 'dermal' | 'ground' | 'vascular';
+  groupLabel: string;
+  name: string;
+  scientificName: string;
+  location: string;
+  structure: string;
+  functions: string[];
+  simulationNote: string;
+  examplePlantIds: string[];
+}
+
+export interface CellOrganelleDef {
+  id:
+    | 'cell_wall'
+    | 'cell_membrane'
+    | 'cytoplasm'
+    | 'nucleus'
+    | 'chloroplast'
+    | 'mitochondria'
+    | 'vacuole'
+    | 'er'
+    | 'golgi'
+    | 'ribosome';
+  name: string;
+  scientificName: string;
+  functionSummary: string;
+  structure: string;
+  interactions: string[];
+  viewHighlight: 'normal' | 'chloroplast' | 'membrane' | 'vacuole';
+  pos3d: { x: number; y: number; z: number; r: number };
+  color: string;
+}
+
+export interface MicroscopeSlideDef {
+  id: 'leaf_epidermis' | 'stem_cross' | 'root_cross' | 'vascular_bundle' | 'chloroplast_detail' | 'cell_overview';
+  name: string;
+  specimenLabel: string;
+  magnifications: number[];
+  keyStructures: string[];
+  observationNote: string;
+  scaleBarUm: Record<number, string>;
+}
+
+export interface HormoneDef {
+  id: 'auxin' | 'gibberellin' | 'cytokinin' | 'aba' | 'ethylene';
+  name: string;
+  synthesisSite: string;
+  transport: string;
+  functions: string[];
+  phenomena: string;
+  examples: string;
+  color: string;
+}
+
+export interface KnowledgeArticleDef {
+  articleId: string;
+  branch: ResearchBranchKey;
+  title: string;
+  summary: string;
+  keyPoints: string[];
+  prerequisiteIds: string[];
+  xpReward: number;
+  sourceMeta: ScientificSourceMeta;
+}
+
+export type ExperimentTemplateId =
+  | 'exp_light_photo'
+  | 'exp_temp_growth'
+  | 'exp_ph_uptake'
+  | 'exp_water_transpiration'
+  | 'exp_region_adaptation'
+  | 'exp_pollination_fruit';
+
+export interface ExperimentDataPoint {
+  x: number;
+  xLabel: string;
+  y: number;
+  ySecondary?: number;
+  note?: string;
+}
+
+export interface ExperimentRunRecord {
+  runId: string;
+  templateId: ExperimentTemplateId;
+  title: string;
+  plantId: string;
+  regionId: RegionKey;
+  independentVar: string;
+  dependentVar: string;
+  controlledVars: Record<string, string | number>;
+  inputParams: Record<string, number | string>;
+  points: ExperimentDataPoint[];
+  summary: string;
+  limitingFactor?: string;
+  conclusion: string;
+  simulationVersion: string;
+  randomSeed: number;
+  isSimulation: true;
+  createdAt: number; // game hour
+}
+
+export interface PlantResearchProgress {
+  plantId: string;
+  anatomyStudied: boolean;
+  physiologyStudied: boolean;
+  ecologyStudied: boolean;
+  observedCount: number;
+  lastStudiedAt: number;
+}
+
+export interface ResearchJournalEntry {
+  id: string;
+  kind: 'article' | 'experiment' | 'species' | 'milestone';
+  title: string;
+  detail: string;
+  branch?: ResearchBranchKey;
+  plantId?: string;
+  timestamp: number;
+}
+
+export interface ResearchState {
+  schemaVersion: number;
+  researchXp: number;
+  researchLevel: number;
+  discoveredArticles: string[];
+  branchXp: Record<ResearchBranchKey, number>;
+  species: Record<string, PlantResearchProgress>;
+  experimentHistory: ExperimentRunRecord[];
+  journal: ResearchJournalEntry[];
+  completedTemplates: string[];
+  lastUpdatedAt: number;
+}
+
+// --- P5: GENETIC RESEARCH & ADVANCED BREEDING ENGINE ---
+
+export type InheritanceMode =
+  | 'dominant'
+  | 'recessive'
+  | 'incomplete_dominance'
+  | 'polygenic'
+  | 'environment_influenced';
+
+export type BreedingCompatibilityStatus =
+  | 'compatible'
+  | 'conditional'
+  | 'incompatible'
+  | 'unknown';
+
+export type SelectionObjectiveKey =
+  | 'fast_growth'
+  | 'high_yield'
+  | 'drought_resistant'
+  | 'disease_resistant'
+  | 'high_photosynthesis'
+  | 'environmental_adaptation'
+  | 'balanced';
+
+export interface TraitInheritanceMeta {
+  index: number;
+  code: string;
+  name: string;
+  geneType: 'trội' | 'lặn';
+  inheritanceMode: InheritanceMode;
+  modeLabel: string;
+  note: string;
+}
+
+export interface MendelianCrossResult {
+  traitLabel: string;
+  parentA: 'AA' | 'Aa' | 'aa';
+  parentB: 'AA' | 'Aa' | 'aa';
+  grid: Array<{ cell: string; genotype: 'AA' | 'Aa' | 'aa'; phenotype: 'dominant' | 'recessive' }>;
+  genotypeRatio: { AA: number; Aa: number; aa: number }; // percentages summing to 100
+  phenotypeRatio: { dominant: number; recessive: number }; // percentages summing to 100
+  disclaimer: string;
+}
+
+export interface GeneticProfileView {
+  plantId: string;
+  specimenId?: string;
+  commonName: string;
+  traits: TraitLevels;
+  totalGeneLevel: number;
+  dominantCodes: string[];
+  recessiveCodes: string[];
+  geneticStability: number; // 0..100
+  generation: number; // 0 = gốc, 1 = F1, 2 = F2...
+  parentASpecies: string | null;
+  parentBSpecies: string | null;
+  phenotypeSummary: string[];
+  envModifierPct: number;
+  regionId: RegionKey;
+}
+
+export interface TraitForecastItem {
+  index: number;
+  code: string;
+  name: string;
+  geneType: 'trội' | 'lặn';
+  inheritanceMode: InheritanceMode;
+  parentALevel: number;
+  parentBLevel: number;
+  predictedMin: number;
+  predictedMax: number;
+  expressionProbability: number; // 0..100
+}
+
+export interface InheritancePrediction {
+  parentAId: string;
+  parentBId: string;
+  compatibility: BreedingCompatibilityStatus;
+  compatibilityLabel: string;
+  matchingRecipeId: string | null;
+  matchingResultId: string | null;
+  recipeDiscovered: boolean;
+  geneticSimilarity: number; // 0..100
+  traitForecasts: TraitForecastItem[];
+  potentialPhenotype: string;
+  resourceCost: { coin: number; water: number };
+  simulationSeed: number;
+  modelVersion: string;
+  isPredictionOnly: true;
+}
+
+export interface SelectionTrialResult {
+  regionId: RegionKey;
+  regionName: string;
+  growthRate: number; // 0..100
+  harvestQuality: number; // 0..100
+  waterConsumption: number; // 0..100 (lower = saves water)
+  diseaseResistance: number; // 0..100
+  envCompatibility: number; // 0..100
+  survivalPerformance: number; // 0..100
+}
+
+export interface BreedingLineRecord {
+  lineId: string;
+  name: string;
+  sourcePlantId: string;
+  parentAId: string;
+  parentBId: string | null;
+  generation: number;
+  objective: SelectionObjectiveKey;
+  selectionScore: number; // 0..100
+  geneticStability: number; // 0..100
+  traitsSnapshot: TraitLevels;
+  highlightedTraits: string[];
+  regionId: RegionKey;
+  trialResult: SelectionTrialResult;
+  createdAt: number;
+}
+
+export interface SeedBankEntry {
+  entryId: string;
+  plantId: string;
+  label: string;
+  breedingLineId?: string;
+  generation: number;
+  regionId: RegionKey;
+  traitsSnapshot: TraitLevels;
+  highlightedTraits: string[];
+  source: 'collection' | 'breeding' | 'selection';
+  specimenRefId?: string; // reference only — never duplicates inventory items
+  storedAt: number;
+}
+
+export interface GeneticSimulationRecord {
+  simId: string;
+  experimentType: string;
+  parentAId: string;
+  parentBId: string;
+  seed: number;
+  modelVersion: string;
+  summary: string;
+  createdAt: number;
+}
+
+export interface DiversityReport {
+  score: number; // 0..100
+  classification: 'Very Low' | 'Low' | 'Moderate' | 'High' | 'Very High';
+  labelVi: string;
+  traitDiversity: number;
+  lineageDiversity: number;
+  parentDiversity: number;
+  populationVariation: number;
+  geneticStability: number;
+  note: string;
+}
+
+export interface PedigreeNode {
+  id: string;
+  speciesId: string;
+  label: string;
+  generation: number;
+  isLegacyUnknown: boolean;
+  traits: TraitLevels;
+  parentA: PedigreeNode | null;
+  parentB: PedigreeNode | null;
+}
+
+export interface GeneticsState {
+  schemaVersion: number;
+  breedingLines: BreedingLineRecord[];
+  seedBank: SeedBankEntry[];
+  simulations: GeneticSimulationRecord[];
+  conservationClaimed: string[];
+  lastUpdatedAt: number;
+}
+
+
+
